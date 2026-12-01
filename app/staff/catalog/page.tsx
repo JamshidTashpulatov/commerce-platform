@@ -21,6 +21,7 @@ function Catalog() {
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  const [nonce, setNonce] = useState(0);
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -47,13 +48,14 @@ function Catalog() {
     return (
       <ProductEditor
         // A saved product comes back with a new revision: remount so the form starts from what is stored.
-        key={product ? product.id + ":" + product.revision : "new"}
+        key={(product ? product.id + ":" + product.revision : "new") + ":" + nonce}
         product={product}
         variants={product ? data.variants.filter(v => v.product_id === product.id) : []}
         categories={categories}
         modelsByCategory={category => [...new Set(data.products.filter(p => p.category === category).map(p => productModel(p.model, p.name)))].sort((a, b) => a.localeCompare(b))}
         onBack={() => go(null)}
-        onReload={load}
+        // "Bekor qilish": start again from what is stored.
+        onDiscard={() => setNonce(n => n + 1)}
         onSaved={async id => {
           await load();
           if (id !== open) go(id);
