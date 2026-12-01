@@ -16,3 +16,6 @@ Rotation without downtime:
    deploy. Then remove the maintenance route.
 
 Rate-limit buckets in `website_checkout_attempts` are HMACs that cannot be moved; they expire within a day.
+
+Last rotation: 2026-12-01. Three customer records moved; the maintenance route was removed afterwards.
+The current key is kept in the owner's macOS Keychain as "Techs CUSTOMER_DATA_KEY".
