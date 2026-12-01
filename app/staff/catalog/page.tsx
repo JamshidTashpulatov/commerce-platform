@@ -18,7 +18,7 @@ import { modelFamily, productModel } from "@/lib/storefront";
 
 type Product = { id: string; name: string; category: string; model: string | null; description: string; image_url: string | null; published: boolean; revision: number; option_groups: OptionGroup[] };
 type Variant = { id: string; product_id: string; sku: string; color: string; storage_label: string | null; price_uzs: string; quantity: number; active: boolean; revision: number; option_values: OptionSelection; image_url: string | null };
-type Data = { products: Product[]; variants: Variant[]; enabled: boolean; truncated: boolean };
+type Data = { products: Product[]; variants: Variant[]; enabled: boolean; truncated: boolean; views?: Record<string, number>; viewWindowDays?: number };
 const emptyProduct = { name: "", category: "", model: "", description: "", imageUrl: "", published: false, optionGroups: [] as OptionGroup[] };
 const emptyVariant = { sku: "", color: "", storage: "", price: "", active: true, optionValues: {} as OptionSelection, imageUrl: "" };
 const describe = (v: Variant) => (Object.keys(v.option_values).length ? Object.entries(v.option_values).map(([k, val]) => k + ": " + val).join(" · ") : [v.color, v.storage_label].filter(Boolean).join(" · "));
@@ -158,6 +158,7 @@ export default function CatalogAdmin() {
                   <TableHead>Mahsulot</TableHead>
                   <TableHead>Kategoriya</TableHead>
                   <TableHead className="text-right">Variantlar</TableHead>
+                  <TableHead className="text-right" title={`Mahsulot sahifasi ochilgan, oxirgi ${data.viewWindowDays ?? 30} kunda. Bitta tashrifchi kuniga bir marta sanaladi.`}>Ko‘rishlar</TableHead>
                   <TableHead>E’lon holati</TableHead>
                   <TableHead className="text-right">Amal</TableHead>
                 </TableRow>
@@ -168,6 +169,7 @@ export default function CatalogAdmin() {
                     <TableCell className="font-medium">{p.name}</TableCell>
                     <TableCell>{p.category}</TableCell>
                     <TableCell className="text-right tabular-nums">{data.variants.filter(v => v.product_id === p.id).length}</TableCell>
+                    <TableCell className="text-right tabular-nums">{data.views?.[p.id] ?? 0}</TableCell>
                     <TableCell>
                       <StatusBadge tone={p.published ? "success" : "neutral"}>{p.published ? "E’lon qilingan" : "Qoralama"}</StatusBadge>
                     </TableCell>
