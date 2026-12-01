@@ -3,7 +3,8 @@ import { customerKeys, fieldContext, lookupPhone, normalizedPhone, seal, unseal 
 
 /** Keys for investor sign-in phones: the same root key and helpers as customer phones. */
 export function signInPhoneKeys() {
-  return customerKeys(process.env.CUSTOMER_DATA_KEY);
+  // The rotation key wins while a rotation is in progress, as in customerConfig().
+  return customerKeys(process.env.CUSTOMER_DATA_KEY_NEXT || process.env.CUSTOMER_DATA_KEY);
 }
 const context = (store: string, accountId: string) => fieldContext(store, accountId, "sign_in_phone");
 
