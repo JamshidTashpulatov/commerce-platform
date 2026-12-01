@@ -11,10 +11,15 @@ export async function GET(_request:Request,{params}:Context){
  try{
  const {id}=await params;if(!isUuid(id))return reply({error:"Buyurtma topilmadi"},404);
  const store=configuredStoreId();if(!await requireStoreRole(store,["owner","admin","seller"]))return reply({error:"Ruxsat yo‘q"},403);
+ // The module being switched off is a normal answer, so the page can say so instead of hiding the step.
+ if(process.env.CUSTOMER_RECORDS_ENABLED!=="true"){
+  const found=await database().query("SELECT 1 FROM orders WHERE store_id=$1 AND id=$2",[store,id]);
+  return found.rowCount?reply({enabled:false,customer:null}):reply({error:"Buyurtma topilmadi"},404);
+ }
  const keys=customerConfig();
  const {rows}=await database().query("SELECT o.id AS order_id,c.id,c.name_cipher,c.phone_cipher,c.passport_cipher IS NOT NULL AS has_passport FROM orders o LEFT JOIN customers c ON c.store_id=o.store_id AND c.id=o.customer_record_id WHERE o.store_id=$1 AND o.id=$2",[store,id]);
  if(!rows.length)return reply({error:"Buyurtma topilmadi"},404);
- return reply({customer:rows[0].id?customerSummary(rows[0],store,keys.encryption):null});
+ return reply({enabled:true,customer:rows[0].id?customerSummary(rows[0],store,keys.encryption):null});
  }catch{return reply({error:"Mijozlar moduli sozlanmagan yoki vaqtincha ishlamayapti"},503);}
 }
 export async function PUT(request:Request,{params}:Context){

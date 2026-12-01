@@ -4,6 +4,7 @@ import { PlusIcon, WrenchIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingBlock, Money, MoneyInput, Notice, RefreshButton, Section, StatusBadge, SummaryList, TableFrame, TextField, errorText, formatDay, formatSum, tashkentToday } from "./kit";
+import { OrderCustomer, customersOffText } from "./order-customer";
 import { paymentMethods } from "./order-payments";
 import { ReceiptCorrectionDialog } from "./receipt-correction";
 import { RecordBadge } from "./status";
@@ -19,11 +20,11 @@ import { staffFetch } from "@/lib/staff-client";
 
 type Row = { id: string; sequence_no: number; due_date: string; amount_uzs: string; paid_uzs: string; state: string };
 type MonthlyReceipt = { id: string; payment_key: string | null; sequence_no: number; amount_uzs: string; received_on: string; method: string; principal_uzs: string | null; profit_uzs: string | null; reversed: boolean };
-type Data = { can_review: boolean; terms: { agreed_total_uzs: string; initial_due_uzs: string; payment_type: string; term_months: number | null } | null; initial_received_uzs: string; has_passport: boolean; contract: { id: string; status: string } | null; schedule: Row[]; receipts: MonthlyReceipt[] };
+type Data = { can_review: boolean; terms: { agreed_total_uzs: string; initial_due_uzs: string; payment_type: string; term_months: number | null } | null; initial_received_uzs: string; has_passport: boolean; customers_enabled?: boolean; contract: { id: string; status: string } | null; schedule: Row[]; receipts: MonthlyReceipt[] };
 const stateTone = { paid: "success", overdue: "danger", pending: "neutral" } as const;
 const stateLabels: Record<string, string> = { paid: "To‘langan", overdue: "Kechikkan", pending: "Kutilmoqda" };
 
-export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0, plain, only, target, onDone }: { plain?: boolean; version?: number; endpoint: string; cancelled: boolean; onChanged: () => void; only?: "pay" | "correct"; target?: string; onDone?: () => void }) {
+export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0, plain, only, target, onDone, onBuyerChanged }: { onBuyerChanged?: () => void; plain?: boolean; version?: number; endpoint: string; cancelled: boolean; onChanged: () => void; only?: "pay" | "correct"; target?: string; onDone?: () => void }) {
   const url = endpoint + "/installments";
   const [data, setData] = useState<Data | null>(null);
   const [months, setMonths] = useState(6);
@@ -261,9 +262,17 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
           <>
             <p className="text-sm text-muted-foreground">Jadval kelishilgan jami summadan boshlang‘ich to‘lov ayirilgach tuziladi. Ustama avval saqlangan nasiya qiymatiga kiritilgan.</p>
             <ul className="flex flex-col gap-1.5 text-sm">
-              <li className="flex items-center gap-2">
-                <StatusBadge tone={data.has_passport ? "success" : "warning"}>{data.has_passport ? "Tayyor" : "Kerak"}</StatusBadge>
-                {data.has_passport ? "Pasport ma’lumoti mavjud mijoz biriktirilgan." : "Pasport ma’lumoti mavjud mijozni biriktiring."}
+              <li className="flex flex-col gap-2">
+                <span className="flex items-center gap-2">
+                  <StatusBadge tone={data.has_passport ? "success" : "warning"}>{data.has_passport ? "Tayyor" : "Kerak"}</StatusBadge>
+                  {data.has_passport ? "Pasportli xaridor biriktirilgan." : data.customers_enabled === false ? customersOffText : "Pasportli xaridor kerak. Shu yerda biriktiring yoki pasportini qo‘shing."}
+                </span>
+                {/* The buyer or the passport can be added right here, so the schedule is never a dead end. */}
+                {!data.has_passport && data.customers_enabled !== false && !cancelled && (
+                  <div className="rounded-lg border p-3">
+                    <OrderCustomer plain endpoint={endpoint} cancelled={cancelled} passportRequired onLinked={() => { void load(); onBuyerChanged?.(); }} />
+                  </div>
+                )}
               </li>
               <li className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone={initialPaid ? "success" : "warning"}>{initialPaid ? "Tayyor" : "Kerak"}</StatusBadge>
