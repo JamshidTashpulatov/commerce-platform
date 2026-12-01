@@ -12,7 +12,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
  const admin=!!await requireStoreRole(store,["owner","admin"]);
  const r=await database().query(`SELECT m.image_bytes FROM catalog_media m WHERE m.store_id=$1 AND m.id=$2 AND ($3::boolean OR EXISTS(
  SELECT 1 FROM products p JOIN variants v ON v.store_id=p.store_id AND v.product_id=p.id AND v.active=true
- WHERE p.store_id=m.store_id AND p.published=true AND (p.image_url=$4 OR v.image_url=$4 OR EXISTS(
+ WHERE p.store_id=m.store_id AND p.published=true AND (p.image_url=$4 OR p.media ? $4 OR v.image_url=$4 OR EXISTS(
  SELECT 1 FROM jsonb_array_elements(p.option_groups) g CROSS JOIN LATERAL jsonb_array_elements(g->'values') val
  WHERE val->>'imageUrl'=$4
  ))

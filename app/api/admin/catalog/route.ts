@@ -6,6 +6,7 @@ import {validGroups,validSelection,canonicalGroups,type OptionGroup} from "../..
 import {approvedImageUrl,localMediaId} from "../../../../lib/server/catalog-media";
 import {planOptionChange,planProblemText,missingCombinations,selectionKey,type OptionPlan} from "../../../../lib/catalog-option-plan";
 import {randomUUID} from "node:crypto";
+import {parseSave,saveProduct} from "../../../../lib/server/catalog-save";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
@@ -32,7 +33,7 @@ export async function GET(){
  const c=await database().connect();
  try{
  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
- const p=await c.query("SELECT id,name,category,model,description,image_url,published,revision,option_groups FROM products WHERE store_id=$1 ORDER BY name,id LIMIT 201",[store]);
+ const p=await c.query("SELECT id,name,category,model,description,image_url,media,published,revision,option_groups FROM products WHERE store_id=$1 ORDER BY name,id LIMIT 201",[store]);
  const v=await c.query("SELECT id,product_id,sku,color,storage_label,price_uzs::text,quantity,active,revision,option_values,image_url FROM variants WHERE store_id=$1 AND product_id=ANY($2::uuid[]) ORDER BY product_id,sku LIMIT 1001",[store,p.rows.slice(0,200).map(r=>r.id)]);
  await c.query("COMMIT");return reply({products:p.rows.slice(0,200),variants:v.rows.slice(0,1000),truncated:p.rows.length>200||v.rows.length>1000,enabled:process.env.CATALOG_ADMIN_ENABLED==="true"});
  }catch{await c.query("ROLLBACK");return reply({error:"Katalogni yuklab bo‘lmadi"},503);}finally{c.release();}
@@ -42,6 +43,22 @@ export async function POST(request:Request){
  if(!sameOrigin(request))return reply({error:"Ruxsat yo‘q"},403);
  const b=await smallJson(request);if(!b)return reply({error:"Ma’lumotlarni tekshiring"},400);
  const action=b.action;
+ if(action==="saveProduct"){
+  // The product page saves everything at once: details, pictures, attributes, variants and stock.
+  const input=parseSave(b);if(!input)return reply({error:"Mahsulot ma’lumotlarini tekshiring"},400);
+  try{
+   const store=configuredStoreId();const actor=await requireStoreRole(store,["owner","admin"]);if(!actor)return reply({error:"Ruxsat yo‘q"},403);
+   if(process.env.CATALOG_ADMIN_ENABLED!=="true")return reply({error:"Katalog tahriri hali yoqilmagan"},503);
+   const c=await database().connect();
+   try{
+    await c.query("BEGIN");
+    const result=await saveProduct(c,store,actor.account_id,input);
+    if(!result.ok){await c.query("ROLLBACK");return reply({error:result.error,problems:result.problems},result.status);}
+    await c.query(result.repeated?"ROLLBACK":"COMMIT");
+    return reply({id:result.id,repeated:result.repeated},result.created?201:200);
+   }catch{await c.query("ROLLBACK");return reply({error:"Mahsulotni saqlab bo‘lmadi"},503);}finally{c.release();}
+  }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}
+ }
  if(action!=="createProduct"&&action!=="updateProduct"&&action!=="createVariant"&&action!=="updateVariant")return reply({error:"Noma’lum amal"},400);
  const product=action==="createProduct"||action==="updateProduct";
  const create=action==="createProduct"||action==="createVariant";

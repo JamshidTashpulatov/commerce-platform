@@ -16,7 +16,9 @@ export type StoreProduct={
   image:string|null;tone:Tone|null;fromPrice:string;inStock:boolean;variants:number;
 };
 export type StoreVariant={id:string;label:string;price:string;inStock:boolean;image:string|null;options:OptionSelection};
-export type StoreProductDetail=StoreProduct&{groups:OptionGroup[];skus:StoreVariant[];tones:Record<string,Tone>};
+export type StoreProductDetail=StoreProduct&{groups:OptionGroup[];skus:StoreVariant[];tones:Record<string,Tone>;
+  /** Extra pictures of the product, after the cover. Shown in the gallery after the variant pictures. */
+  media:string[]};
 
 const safe=(url:string|null)=>url&&approvedImageUrl(url)?url:null;
 function publicGroups(raw:OptionGroup[]):OptionGroup[]{
@@ -52,7 +54,7 @@ export async function listProducts(limit=200):Promise<StoreProduct[]>{
 export async function getProduct(id:string):Promise<StoreProductDetail|null>{
   if(!isUuid(id))return null;
   const r=await database().query(
-    `SELECT p.id,p.name,p.category,p.description,p.image_url,p.option_groups,v.id AS variant_id,v.color,v.storage_label,
+    `SELECT p.id,p.name,p.category,p.description,p.image_url,p.media,p.option_groups,v.id AS variant_id,v.color,v.storage_label,
        v.option_values,v.image_url AS variant_image,v.price_uzs::text AS price,v.quantity>0 AS in_stock
      FROM products p JOIN variants v ON v.store_id=p.store_id AND v.product_id=p.id AND v.active
      WHERE p.store_id=$1 AND p.id=$2 AND p.published ORDER BY v.price_uzs,v.color,v.id LIMIT 1000`,[configuredStoreId(),id]);
@@ -70,12 +72,14 @@ export async function getProduct(id:string):Promise<StoreProductDetail|null>{
   for(const v of variants)if(v.image)images.add(v.image);
   for(const g of groups)for(const v of g.values)if(v.imageUrl)images.add(v.imageUrl);
   if(productImage)images.add(productImage);
+  const media=(Array.isArray(head.media)?head.media as unknown[]:[]).filter((u):u is string=>typeof u==="string"&&!!safe(u));
+  for(const u of media)images.add(u);
   const tones:Record<string,Tone>={};
   await Promise.all([...images].map(async url=>{const t=await imageTone(url);if(t)tones[url]=t;}));
   const cover=variants.find(v=>v.inStock)?.image??variants[0].image??productImage;
   return {id:head.id,name:head.name,category:head.category,description:head.description,image:cover,tone:cover?tones[cover]??null:null,
     fromPrice:variants.reduce((m,v)=>BigInt(v.price)<BigInt(m)?v.price:m,variants[0].price),
-    inStock:variants.some(v=>v.inStock),variants:variants.length,groups,skus:variants,tones};
+    inStock:variants.some(v=>v.inStock),variants:variants.length,groups,skus:variants,tones,media};
 }
 
 // The background colour along an image's edges, so a tile can extend the

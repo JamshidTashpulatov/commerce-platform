@@ -82,4 +82,5 @@ jobs:
           node --test tests/investor-phone.integration.mjs
           node --test tests/order-overview.integration.mjs
           node --test tests/catalog-attributes.integration.mjs
+          node --test tests/catalog-save.integration.mjs
           node --test tests/workspace.browser.mjs
