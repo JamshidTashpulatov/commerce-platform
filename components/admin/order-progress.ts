@@ -20,6 +20,7 @@ type Installments = {
   schedule: { id: string; sequence_no: number; due_date: string; amount_uzs: string; paid_uzs: string; state: string }[];
   receipts: { id: string; payment_key: string | null; sequence_no: number; amount_uzs: string; received_on: string; method: string; reversed: boolean }[];
   has_passport: boolean;
+  customers_enabled?: boolean;
 };
 type Returns = { cost: string | null; canPost: boolean; receipts: { posted: boolean }[]; correction: { allowed: boolean } | null };
 export type OrderInvestors = {
@@ -39,7 +40,7 @@ export type WebsiteRequest = {
 export type OrderProgress = {
   ready: boolean;
   /** null when the customer module is off or failed; the step then explains instead of blocking. */
-  customer: { linked: Customer | null } | null;
+  customer: { linked: Customer | null; enabled: boolean } | null;
   payments: Payments | null;
   funding: Funding | null;
   installments: Installments | null;
@@ -60,7 +61,7 @@ export function useOrderProgress(endpoint: string, version: number, isWebsite: b
   const load = useCallback(async () => {
     if (!enabled) return;
     const [customer, payments, funding, installments, returns, investors, history, website] = await Promise.all([
-      optional<{ customer: Customer | null }>(endpoint + "/customer"),
+      optional<{ customer: Customer | null; enabled?: boolean }>(endpoint + "/customer"),
       optional<Payments>(endpoint + "/payments"),
       optional<Funding>(endpoint + "/funding"),
       optional<Installments>(endpoint + "/installments"),
@@ -69,7 +70,7 @@ export function useOrderProgress(endpoint: string, version: number, isWebsite: b
       optional<{ events: OrderEvent[] }>(endpoint + "/history"),
       isWebsite ? optional<WebsiteRequest>(endpoint + "/website") : Promise.resolve(null),
     ]);
-    setProgress({ ready: true, customer: customer ? { linked: customer.customer } : null, payments, funding, installments, returns, investors, history: history?.events ?? null, website });
+    setProgress({ ready: true, customer: customer ? { linked: customer.customer, enabled: customer.enabled !== false } : null, payments, funding, installments, returns, investors, history: history?.events ?? null, website });
   }, [endpoint, isWebsite, enabled]);
   useEffect(() => {
     void load();

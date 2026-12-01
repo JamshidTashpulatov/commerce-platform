@@ -2,7 +2,7 @@ import {NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
 import {database,configuredStoreId} from "../../../../lib/server/db";
 import {requireStoreRole} from "../../../../lib/server/auth";
-import {sameOrigin,smallJson,privateHeaders} from "../../../../lib/server/http";
+import {isUuid,sameOrigin,smallJson,privateHeaders} from "../../../../lib/server/http";
 import {customerConfig,customerSummary} from "../../../../lib/server/customers";
 import {normalizedPhone,lookupPhone,seal,fieldContext} from "../../../../lib/server/customer-crypto";
 export const runtime="nodejs";
@@ -10,7 +10,28 @@ export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
 export async function POST(request:Request){
  if(!sameOrigin(request))return reply({error:"Ruxsat yo‘q"},403);
- const b=await smallJson(request);const phone=normalizedPhone(b?.phone);
+ const b=await smallJson(request);
+ // A passport can be added later to a customer who has none (a cash buyer who now takes an instalment).
+ // It is never replaced or shown again.
+ if(b?.action==="passport"){
+  const passport=typeof b.passport==="string"?b.passport.trim().toUpperCase():"";
+  if(!isUuid(b.customerId)||!/^[A-Z0-9]{6,20}$/.test(passport))return reply({error:"Pasport yoki ID raqamini tekshiring: 6 dan 20 gacha harf va raqam"},400);
+  try{
+   const store=configuredStoreId();const member=await requireStoreRole(store,["owner","admin","seller"]);if(!member)return reply({error:"Ruxsat yo‘q"},403);
+   const keys=customerConfig();const id=String(b.customerId).toLowerCase();
+   const c=await database().connect();
+   try{
+    await c.query("BEGIN");
+    const row=await c.query("SELECT passport_cipher IS NOT NULL AS has_passport FROM customers WHERE store_id=$1 AND id=$2 FOR UPDATE",[store,id]);
+    if(!row.rowCount){await c.query("ROLLBACK");return reply({error:"Mijoz topilmadi"},404);}
+    if(row.rows[0].has_passport){await c.query("ROLLBACK");return reply({error:"Bu mijozda pasport ma’lumoti bor. Uni almashtirib bo‘lmaydi."},409);}
+    const saved=await c.query("UPDATE customers SET passport_cipher=$3 WHERE store_id=$1 AND id=$2 RETURNING id,name_cipher,phone_cipher,passport_cipher IS NOT NULL AS has_passport",[store,id,seal(keys.encryption,passport,fieldContext(store,id,"passport"))]);
+    await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'customer_passport_added','customer',$3)",[store,member.account_id,id]);
+    await c.query("COMMIT");return reply({customer:customerSummary(saved.rows[0],store,keys.encryption)});
+   }catch{await c.query("ROLLBACK");return reply({error:"Pasport ma’lumotini saqlab bo‘lmadi"},503);}finally{c.release();}
+  }catch{return reply({error:"Mijozlar moduli sozlanmagan yoki vaqtincha ishlamayapti"},503);}
+ }
+ const phone=normalizedPhone(b?.phone);
  if(!b||!phone||!["find","create"].includes(String(b.action)))return reply({error:"Telefon raqamini xalqaro formatda kiriting"},400);
  const name=typeof b.name==="string"?b.name.trim():"";
  const passport=typeof b.passport==="string"?b.passport.trim().toUpperCase():"";
