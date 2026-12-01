@@ -13,7 +13,7 @@ export {sortCategories};
 export type Tone={background:string;dark:boolean};
 export type StoreProduct={
   id:string;name:string;category:string;description:string;
-  image:string|null;tone:Tone|null;fromPrice:string;inStock:boolean;variants:number;
+  image:string|null;tone:Tone|null;fromPrice:string;inStock:boolean;variants:number;createdAt?:string;
 };
 export type StoreVariant={id:string;label:string;price:string;inStock:boolean;image:string|null;options:OptionSelection};
 export type StoreProductDetail=StoreProduct&{groups:OptionGroup[];skus:StoreVariant[];tones:Record<string,Tone>};
@@ -34,7 +34,7 @@ export async function listCategories():Promise<string[]>{
 /** All visible products with their lowest price. Capped for the home page. */
 export async function listProducts(limit=200):Promise<StoreProduct[]>{
   const r=await database().query(
-    `SELECT p.id,p.name,p.category,p.description,p.image_url,p.option_groups,
+    `SELECT p.id,p.name,p.category,p.description,p.image_url,p.option_groups,p.created_at,
        min(v.price_uzs)::text AS from_price,bool_or(v.quantity>0) AS in_stock,count(*)::int AS variants,
        (array_agg(v.image_url ORDER BY v.price_uzs,v.id))[1] AS variant_image,
        (array_agg(v.option_values ORDER BY v.price_uzs,v.id))[1] AS first_options
@@ -45,7 +45,7 @@ export async function listProducts(limit=200):Promise<StoreProduct[]>{
     const groups=publicGroups(row.option_groups as OptionGroup[]);
     const image=variantImage(groups,row.first_options as OptionSelection,safe(row.variant_image),safe(row.image_url));
     return {id:row.id,name:row.name,category:row.category,description:row.description,image,tone:await imageTone(image),
-      fromPrice:row.from_price,inStock:row.in_stock,variants:row.variants};
+      fromPrice:row.from_price,inStock:row.in_stock,variants:row.variants,createdAt:(row.created_at as Date).toISOString()};
   }));
 }
 
