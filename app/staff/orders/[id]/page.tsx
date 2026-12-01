@@ -9,7 +9,7 @@ import { ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Notice, St
 import { Block, HistoryBlock, InvestorsBlock, PaymentsBlock, ProgressLine } from "@/components/admin/order-blocks";
 import { OrderCapitalReturns } from "@/components/admin/order-capital-returns";
 import { CustomerRatingCard } from "@/components/admin/customer-rating";
-import { OrderCustomer } from "@/components/admin/order-customer";
+import { OrderCustomer, customersOffText } from "@/components/admin/order-customer";
 import { OrderFunding } from "@/components/admin/order-funding";
 import { OrderInstallments } from "@/components/admin/order-installments";
 import { OrderPayments } from "@/components/admin/order-payments";
@@ -176,7 +176,7 @@ export default function StaffOrderDetails() {
   type Step = { label: string; done: boolean; action?: { label: string; run: () => void }; skip?: boolean };
   const steps: Step[] = [
     { label: "Qabul", done: o.request_status === "in_progress" || sold, action: { label: "Qabul qilish", run: () => setStatus("in_progress", "Buyurtma qabul qilindi.") } },
-    { label: "Mijoz", done: !!linked, skip: !p.customer, action: { label: "Mijozni biriktirish", run: () => setSheet({ kind: "customer" }) } },
+    { label: "Xaridor", done: !!linked, skip: !p.customer || !p.customer.enabled, action: { label: "Xaridorni biriktirish", run: () => setSheet({ kind: "customer" }) } },
     { label: "Shartlar", done: !!terms, action: { label: "To‘lov shartlari", run: () => setSheet({ kind: "terms" }) } },
     { label: installment ? "Boshlang‘ich to‘lov" : "To‘lov", done: firstPaid, skip: noInitial, action: { label: "To‘lov qo‘shish", run: () => setSheet({ kind: "receipt" }) } },
     // Only the administrator assigns investors, so a seller's next action moves on.
@@ -371,16 +371,18 @@ export default function StaffOrderDetails() {
 
       {p.customer && (
         <Block
-          title="Mijoz"
+          title="Xaridor"
           action={
-            !linked && !cancelled ? (
+            p.customer.enabled && !cancelled && (!linked || (!linked.has_passport && !sold)) ? (
               <Button type="button" variant="outline" onClick={() => setSheet({ kind: "customer" })}>
-                Biriktirish
+                {linked ? "Pasport qo‘shish" : "Biriktirish"}
               </Button>
             ) : undefined
           }
         >
-          {linked ? (
+          {!p.customer.enabled ? (
+            <Notice>{customersOffText}</Notice>
+          ) : linked ? (
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border p-3 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-muted-foreground">Ism</dt>
@@ -396,7 +398,7 @@ export default function StaffOrderDetails() {
               </div>
             </dl>
           ) : (
-            <p className="text-sm text-muted-foreground">Mijoz biriktirilmagan.</p>
+            <p className="text-sm text-muted-foreground">Xaridor biriktirilmagan.</p>
           )}
           {linked && <CustomerRatingCard customerId={linked.id} warn={!sold} />}
         </Block>
@@ -405,8 +407,8 @@ export default function StaffOrderDetails() {
       {admin && <OrderReviews orderId={o.id} version={version} hideEmpty />}
       <HistoryBlock events={p.history} />
 
-      <ActionDialog open={sheet?.kind === "customer"} title="Mijoz" onClose={close}>
-        <OrderCustomer plain endpoint={endpoint} cancelled={cancelled} onLinked={done} websiteContact={website && !linked ? { name: website.name, phone: website.phone, existing: !!p.website?.existing_customer } : null} />
+      <ActionDialog open={sheet?.kind === "customer"} title="Xaridor" onClose={close}>
+        <OrderCustomer plain endpoint={endpoint} cancelled={cancelled} passportRequired={installment} onLinked={done} websiteContact={website && !linked ? { name: website.name, phone: website.phone, existing: !!p.website?.existing_customer } : null} />
       </ActionDialog>
       <ActionDialog open={sheet?.kind === "terms"} title="To‘lov shartlari" onClose={close}>
         <OrderPayments plain part="terms" endpoint={endpoint} cancelled={cancelled} onChanged={refreshQuiet} onDone={close} />
@@ -421,7 +423,7 @@ export default function StaffOrderDetails() {
         <OrderCapitalReturns plain endpoint={endpoint} onChanged={refreshQuiet} version={version} />
       </ActionDialog>
       <ActionDialog open={sheet?.kind === "schedule"} title="Nasiya jadvali" onClose={close}>
-        <OrderInstallments plain endpoint={endpoint} cancelled={cancelled} onChanged={done} version={version} />
+        <OrderInstallments plain endpoint={endpoint} cancelled={cancelled} onChanged={done} onBuyerChanged={refreshQuiet} />
       </ActionDialog>
       {sheet?.kind === "month" && <OrderInstallments only="pay" target={sheet.id} endpoint={endpoint} cancelled={cancelled} onChanged={refreshQuiet} onDone={close} />}
       {sheet?.kind === "correct" && sheet.of === "month" && <OrderInstallments only="correct" target={sheet.id} endpoint={endpoint} cancelled={cancelled} onChanged={refreshQuiet} onDone={close} />}

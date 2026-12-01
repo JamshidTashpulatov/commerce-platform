@@ -9,6 +9,7 @@ import {
   ChevronsUpDownIcon,
   HandCoinsIcon,
   ImageIcon,
+  LayoutGridIcon,
   KeyRoundIcon,
   LandmarkIcon,
   LogOutIcon,
@@ -66,6 +67,7 @@ const groups: NavGroup[] = [
     items: [
       { href: "/staff/catalog", label: "Mahsulotlar", icon: PackageIcon },
       { href: "/staff/banner", label: "Bosh sahifa banneri", icon: ImageIcon },
+      { href: "/staff/home", label: "Bosh sahifa mahsulotlari", icon: LayoutGridIcon },
       { href: "/staff/inventory", label: "Ombor", icon: BoxesIcon },
     ],
   },

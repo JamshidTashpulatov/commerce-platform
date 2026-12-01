@@ -9,7 +9,7 @@ import { ProductList } from "@/components/admin/product-list";
 import { staffFetch } from "@/lib/staff-client";
 import { productModel } from "@/lib/storefront";
 
-type Data = { products: CatalogProduct[]; variants: CatalogVariant[]; enabled: boolean; truncated: boolean };
+type Data = { products: CatalogProduct[]; variants: CatalogVariant[]; enabled: boolean; truncated: boolean; views?: Record<string, number>; viewWindowDays?: number };
 
 function Catalog() {
   const router = useRouter();
@@ -80,7 +80,7 @@ function Catalog() {
   }
   return (
     <>
-      <ProductList products={data.products} variants={data.variants} truncated={data.truncated} enabled={data.enabled} busy={busy} onRefresh={() => void load()} onOpen={id => go(id)} onCreate={() => go("new")} onPublish={(p, published) => void publish(p, published)} />
+      <ProductList products={data.products} variants={data.variants} views={data.views} viewWindowDays={data.viewWindowDays} truncated={data.truncated} enabled={data.enabled} busy={busy} onRefresh={() => void load()} onOpen={id => go(id)} onCreate={() => go("new")} onPublish={(p, published) => void publish(p, published)} />
       <InlineError message={error} />
     </>
   );

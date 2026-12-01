@@ -7,6 +7,7 @@ import {approvedImageUrl,localMediaId} from "../../../../lib/server/catalog-medi
 import {planOptionChange,planProblemText,missingCombinations,selectionKey,type OptionPlan} from "../../../../lib/catalog-option-plan";
 import {randomUUID} from "node:crypto";
 import {parseSave,saveProduct} from "../../../../lib/server/catalog-save";
+import {POPULAR_WINDOW_DAYS,storeDay} from "../../../../lib/server/home";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
@@ -35,7 +36,9 @@ export async function GET(){
  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
  const p=await c.query("SELECT id,name,category,model,description,image_url,media,published,revision,option_groups FROM products WHERE store_id=$1 ORDER BY name,id LIMIT 201",[store]);
  const v=await c.query("SELECT id,product_id,sku,color,storage_label,price_uzs::text,quantity,active,revision,option_values,image_url FROM variants WHERE store_id=$1 AND product_id=ANY($2::uuid[]) ORDER BY product_id,sku LIMIT 1001",[store,p.rows.slice(0,200).map(r=>r.id)]);
- await c.query("COMMIT");return reply({products:p.rows.slice(0,200),variants:v.rows.slice(0,1000),truncated:p.rows.length>200||v.rows.length>1000,enabled:process.env.CATALOG_ADMIN_ENABLED==="true"});
+ // Product page views over the popularity window: shown to staff only, never on the public site.
+ const views=await c.query("SELECT product_id,count(*)::int AS views FROM product_views WHERE store_id=$1 AND day>$2::date-$3::int GROUP BY product_id",[store,storeDay(),POPULAR_WINDOW_DAYS]);
+ await c.query("COMMIT");return reply({products:p.rows.slice(0,200),variants:v.rows.slice(0,1000),views:Object.fromEntries(views.rows.map(r=>[r.product_id,r.views])),viewWindowDays:POPULAR_WINDOW_DAYS,truncated:p.rows.length>200||v.rows.length>1000,enabled:process.env.CATALOG_ADMIN_ENABLED==="true"});
  }catch{await c.query("ROLLBACK");return reply({error:"Katalogni yuklab bo‘lmadi"},503);}finally{c.release();}
  }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}
 }

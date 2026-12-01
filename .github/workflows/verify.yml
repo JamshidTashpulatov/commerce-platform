@@ -75,6 +75,7 @@ jobs:
           node --test tests/initial-return.integration.mjs
           node --test tests/investor-funding-rules.integration.mjs
           node --test tests/customer-rating.integration.mjs
+          node --test tests/buyer-step.integration.mjs
           node --test tests/checkout.integration.mjs
           node --test tests/monthly-overpayment.integration.mjs
           node --test tests/website-order.integration.mjs
@@ -83,4 +84,5 @@ jobs:
           node --test tests/order-overview.integration.mjs
           node --test tests/catalog-attributes.integration.mjs
           node --test tests/catalog-save.integration.mjs
+          node --test tests/home.integration.mjs
           node --test tests/workspace.browser.mjs

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-export function ProductList({ products, variants, truncated, enabled, busy, onRefresh, onOpen, onCreate, onPublish }: { products: CatalogProduct[]; variants: CatalogVariant[]; truncated: boolean; enabled: boolean; busy: boolean; onRefresh: () => void; onOpen: (id: string) => void; onCreate: () => void; onPublish: (product: CatalogProduct, published: boolean) => void }) {
+export function ProductList({ products, variants, truncated, enabled, busy, onRefresh, onOpen, onCreate, onPublish, views, viewWindowDays }: { views?: Record<string, number>; viewWindowDays?: number; products: CatalogProduct[]; variants: CatalogVariant[]; truncated: boolean; enabled: boolean; busy: boolean; onRefresh: () => void; onOpen: (id: string) => void; onCreate: () => void; onPublish: (product: CatalogProduct, published: boolean) => void }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [category, setCategory] = useState("all");
@@ -66,6 +66,7 @@ export function ProductList({ products, variants, truncated, enabled, busy, onRe
                 <TableHead className="hidden text-right sm:table-cell">Qoldiq</TableHead>
                 <TableHead className="hidden sm:table-cell">Holat</TableHead>
                 <TableHead className="hidden lg:table-cell">Turkum</TableHead>
+                <TableHead className="hidden text-right lg:table-cell" title={`Mahsulot sahifasi ochilgan, oxirgi ${viewWindowDays ?? 30} kunda. Bitta tashrifchi kuniga bir marta sanaladi.`}>Ko‘rishlar</TableHead>
                 <TableHead className="text-right">
                   <span className="sr-only">Amal</span>
                 </TableHead>
@@ -111,6 +112,7 @@ export function ProductList({ products, variants, truncated, enabled, busy, onRe
                     <StatusBadge tone={p.published ? "success" : "neutral"}>{p.published ? "E’lon qilingan" : "Qoralama"}</StatusBadge>
                   </TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">{p.category}</TableCell>
+                  <TableCell className="hidden text-right tabular-nums lg:table-cell">{views?.[p.id] ?? 0}</TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label={`${p.name}: amallar`} />}>

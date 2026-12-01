@@ -33,7 +33,7 @@ export async function GET(_request:Request,{params}:Ctx){
  WHERE s.store_id=$1 AND s.contract_id=$2 GROUP BY s.id ORDER BY s.sequence_no`,[store,cid]):{rows:[]};
  const receipts=cid?await c.query("SELECT r.id,r.payment_key,s.sequence_no,r.amount_uzs::text,r.received_on::text,r.method,(SELECT SUM(a.principal_uzs)::text FROM investor_monthly_allocations a WHERE a.store_id=r.store_id AND a.receipt_id=r.id) AS principal_uzs,(SELECT SUM(a.profit_uzs)::text FROM investor_monthly_allocations a WHERE a.store_id=r.store_id AND a.receipt_id=r.id) AS profit_uzs,(v.receipt_id IS NOT NULL) AS reversed FROM installment_receipts r JOIN installment_schedule s ON s.store_id=r.store_id AND s.id=r.schedule_id LEFT JOIN installment_receipt_reversals v ON v.store_id=r.store_id AND v.receipt_id=r.id WHERE s.store_id=$1 AND s.contract_id=$2 ORDER BY r.received_at DESC,s.sequence_no DESC",[store,cid]):{rows:[]};
  await c.query("COMMIT");
- return reply({can_review:actor.role==="admin"||actor.role==="owner",terms:t.rows[0]??null,initial_received_uzs:paid.rows[0].amount,has_passport:o.rows[0].has_passport,contract:contract.rows[0]??null,schedule:schedule.rows,receipts:receipts.rows});
+ return reply({can_review:actor.role==="admin"||actor.role==="owner",terms:t.rows[0]??null,initial_received_uzs:paid.rows[0].amount,has_passport:o.rows[0].has_passport,customers_enabled:process.env.CUSTOMER_RECORDS_ENABLED==="true",contract:contract.rows[0]??null,schedule:schedule.rows,receipts:receipts.rows});
  }catch{await c.query("ROLLBACK");return reply({error:"Nasiya jadvalini yuklab bo‘lmadi"},503);}finally{c.release();}
  }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}
 }
