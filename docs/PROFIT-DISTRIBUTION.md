@@ -1,7 +1,6 @@
-# Profit distribution (design, waiting for the owner's yes)
+# Profit distribution
 
-Status: **design only**. Nothing here is built, migrated or deployed. The rule was confirmed by the
-owner on 2026-12-02; the choices listed under "Open points" still need his answer.
+Status: the rule and the choices under "Decisions" were confirmed by the owner on 2026-12-02.
 
 This replaces the earlier direction in `PROFIT-ALLOCATION.md` that all profit goes to the investors
 who funded the product. What does **not** change: the cost (principal) of a product returns in full
@@ -11,7 +10,8 @@ instalment is a principal return with no profit in it.
 ## The rule
 
 1. **Net profit** of a sale = sale price minus cost. There are no other expenses.
-2. **15% is set aside first**, from net profit: Ehson 5%, Buxgalteriya 5%, MIB 5%.
+2. **15% is set aside first**, from net profit: Ehson 5%, Buxgalteriya 5%, the seller 5% (called MIB in
+   the owner's document; shown as "Sotuvchi (Izzat)").
 3. **The other 85%** is divided among the investors who funded the product, in proportion to their
    funding of that product. Each investor's part is then split between the investor and the company
    by that investor's tariff (investor / company):
@@ -118,7 +118,7 @@ handled the same way, cumulatively. This also closes the gap noted in `PROFIT-AL
 cash receipt returns nothing to the investors.
 
 A cash sale without a cost or without funding cannot be distributed. It is listed in Finance as
-"taqsimlanmagan" until the cost and funding are entered (open 7).
+"taqsimlanmagan" until the cost and funding are entered (decision 7).
 
 ## Where cents come from, and how to store them
 
@@ -147,7 +147,7 @@ to cents.
 - It has to be done in one release with production stopped for the migration.
 
 Option 1 delivers what the owner asked for (cents shown wherever a split produces them) with a small
-fraction of the risk. Option 2 can still be done later if prices in cents are ever wanted (open 1).
+fraction of the risk. Option 2 can still be done later if prices in cents are ever wanted. The owner chose Option 1.
 
 ## Data (Option 1)
 
@@ -195,20 +195,25 @@ Changed:
 - "To‘lab berish" (administrator only): record a payout to a fund, a founder or an investor. It
   cannot exceed the balance. A wrong payout is reversed, not edited.
 
-## Open points for the owner
+## Decisions (the owner's answers, 2026-12-02)
 
-1. **Cents:** Option 1 (cents only for distributed profit, prices stay whole dollars) or Option 2
-   (everything in cents)?
-2. **Payouts:** are payouts to Ehson, Buxgalteriya, MIB and founders recorded by the administrator
-   as "paid out" entries (date, amount, method, note), as proposed?
-3. **Tariffs:** may the administrator change an investor's tariff in Settings, with history? A change
-   would apply to sales confirmed after it; earlier sales keep their frozen tariff.
-4. **MIB:** what does it stand for, and what label should the page show?
-5. **Sales already in the system:** apply the rule only to receipts recorded after the switch (the
-   proposal), or recompute the few existing sales?
-6. **A sale at or below cost:** no profit, so nothing is distributed. Is the loss simply the
-   investors' (their principal does not fully return), with nothing charged to the funds or founders?
-7. **A cash sale without cost or funding:** stays undistributed until both are entered. Acceptable?
+1. **Cents:** only for distributed profit ("Foyda taqsimotida"). Prices, costs, payments and capital
+   stay whole dollars. Option 1 above.
+2. **Crediting is automatic** ("Avtomatik bo'lishi kerak"). Every receipt credits Ehson,
+   Buxgalteriya, the seller, the founders and the investors by itself; nobody enters these amounts.
+   The Finance section shows the running totals with their history. Recording money actually handed
+   over to a fund or a founder is not part of this change.
+3. **Tariffs are edited by the administrator** in Settings, with history. A change applies to sales
+   whose profit terms are frozen after it.
+4. **"MIB" is the seller's 5%**, shown as "Sotuvchi (Izzat)".
+5. **The rule applies to everything** ("To'liq qo'llansin"): sales already in the system are
+   recomputed, receipt by receipt, by the same cumulative method.
+6. **A sale at or below cost** distributes nothing; the loss stays with the funding investors.
+7. **Every sale must end up distributed** ("Ha, albatta taqsimlanishi kerak"). A sale that lacks a
+   cost, full funding or a tariff is listed in Finance as not yet distributed, and is distributed
+   automatically as soon as the missing piece is entered. So that this is always possible, the
+   administrator may assign investors to an already sold order that has none, and may add the cost to
+   a cash order that was saved without one.
 
 ## Order of work after the yes
 
