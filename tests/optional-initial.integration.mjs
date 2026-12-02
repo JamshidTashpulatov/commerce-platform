@@ -66,6 +66,7 @@ test("an instalment may be agreed with any initial payment from zero up to less 
       const a=await session("investor");const b=await session("investor");
       for(const [investor,amount] of [[a,"600"],[b,"400"]])
         assert.equal((await call("/api/admin/investors","POST",{accountId:investor.id,type:"contribution",amount,key:randomUUID()},admin)).status,201);
+      for(const investor of [a,b])assert.equal((await call("/api/admin/settings/profit","PUT",{accountId:investor.id,investorBps:10000},admin)).status,200);
       assert.equal((await call(o.path+"/funding","PUT",{allocations:[{accountId:a.id,amount:"600"},{accountId:b.id,amount:"400"}]},admin)).status,200);
       const revision=(await call(o.path,"GET",undefined,seller)).data.order.revision;
       assert.equal((await call(o.path+"/sale","POST",{revision},seller)).status,200);
@@ -78,9 +79,10 @@ test("an instalment may be agreed with any initial payment from zero up to less 
       assert.deepEqual(firstSplit,{principal:"334",profit:"40"});
       assert.equal((await pay(rows[1])).status,201);assert.equal((await pay(rows[2])).status,201);
       assert.equal((await call(schedulePath,"GET",undefined,seller)).data.contract.status,"settled");
-      for(const [investor,capital,profit] of [[a,"600","72"],[b,"400","48"]]){
+      // Of the 120 profit, the investors share 85% = 102.00 by funding: 61.20 and 40.80.
+      for(const [investor,capital,profit] of [[a,"600","6120"],[b,"400","4080"]]){
         const own=(await call("/api/investor/summary","GET",undefined,investor)).data;
-        assert.equal(own.outstanding_uzs,"0");assert.equal(own.returned_uzs,capital);assert.equal(own.received_profit_uzs,profit);
+        assert.equal(own.outstanding_uzs,"0");assert.equal(own.returned_uzs,capital);assert.equal(own.received_profit_cents,profit);
       }
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM investor_initial_returns WHERE store_id=$1 AND order_id=$2",[storeId,o.id])).rows[0].n,0);
     }

@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {database,configuredStoreId} from "../../../../../../lib/server/db";
 import {requireStoreRole} from "../../../../../../lib/server/auth";
 import {isUuid,sameOrigin,smallJson,privateHeaders} from "../../../../../../lib/server/http";
+import {syncOrderProfit} from "../../../../../../lib/server/profit-posting";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
@@ -47,7 +48,12 @@ export async function PUT(request:Request,{params}:Ctx){
  // All funding writes acquire the order lock first, then investor membership locks in stable order.
  const o=await c.query("SELECT request_status,sale_status FROM orders WHERE store_id=$1 AND id=$2 FOR UPDATE",[store,id]);
  if(!o.rowCount)return await fail("Buyurtma topilmadi",404);
- if(o.rows[0].request_status==="cancelled"||o.rows[0].sale_status==="sold")return await fail("Sotilgan yoki bekor qilingan buyurtmaning moliyalashtirishini o‘zgartirib bo‘lmaydi");
+ if(o.rows[0].request_status==="cancelled")return await fail("Sotilgan yoki bekor qilingan buyurtmaning moliyalashtirishini o‘zgartirib bo‘lmaydi");
+ if(o.rows[0].sale_status==="sold"){
+  // Every sale has to end up distributed, so a sold order that has no investors yet may get them once.
+  const had=await c.query("SELECT 1 FROM order_funding_allocations WHERE store_id=$1 AND order_id=$2 LIMIT 1",[store,id]);
+  if(had.rowCount||!allocations.length)return await fail("Sotilgan yoki bekor qilingan buyurtmaning moliyalashtirishini o‘zgartirib bo‘lmaydi");
+ }
  // Cash and instalment orders are both funded, against the recorded cost of the product.
  const t=await c.query("SELECT cost_uzs FROM order_payment_terms WHERE store_id=$1 AND order_id=$2",[store,id]);
  if(!t.rows[0]?.cost_uzs)return await fail("Avval to‘lov shartlarida tan narxini saqlang");
@@ -71,6 +77,7 @@ export async function PUT(request:Request,{params}:Ctx){
  await c.query("DELETE FROM order_funding_allocations WHERE store_id=$1 AND order_id=$2",[store,id]);
  for(const a of allocations)await c.query("INSERT INTO order_funding_allocations(store_id,order_id,investor_account_id,amount_uzs) VALUES($1,$2,$3,$4)",[store,id,a.accountId,a.amount]);
  await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'funding_allocations_saved','order',$3)",[store,member.account_id,id]);
+ await syncOrderProfit(c,store,id);
  await c.query("COMMIT");return reply({ok:true});
  }catch{await c.query("ROLLBACK");return reply({error:"Saqlash imkoni bo‘lmadi"},503);}finally{c.release();}
  }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}

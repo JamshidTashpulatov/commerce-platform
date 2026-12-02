@@ -32,6 +32,21 @@ export function formatMoney(value:string|bigint|number|null|undefined):string{
   return (negative?"−":"")+CURRENCY.symbol+group((negative?-n:n).toString());
 }
 
+/**
+ * "$21.25": an amount stored in cents, always with two decimals. Only distributed profit is kept in
+ * cents; prices, payments and capital are whole dollars and use formatMoney.
+ */
+export function formatCents(value:string|bigint|number|null|undefined):string{
+  if(value===null||value===undefined||value==="")return "—";
+  let n:bigint;
+  try{
+    if(typeof value==="number"&&!Number.isSafeInteger(value))return "—";
+    n=BigInt(value);
+  }catch{return "—";}
+  const negative=n<BigInt(0);const abs=negative?-n:n;
+  return (negative?"−":"")+CURRENCY.symbol+group((abs/BigInt(100)).toString())+"."+(abs%BigInt(100)).toString().padStart(2,"0");
+}
+
 /** "$1,250 dan": a starting price. */
 export const formatFrom=(value:string|bigint|number)=>formatMoney(value)+" dan";
 

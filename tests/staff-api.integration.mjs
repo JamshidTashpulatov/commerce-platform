@@ -236,6 +236,7 @@ test("staff requests, role checks, stock movement and delivery lifecycle",async(
   assert.equal((await call(period+"&accountId="+secondId,"GET",undefined,investor)).status,403);
   assert.equal((await call(settingsPath,"PUT",{allowPeerPortfolios:false},admin)).status,200);
   assert.deepEqual((await call(peerPath,"GET",undefined,investor)).data,{enabled:false,items:[]});
+  for(const account of [investorId,secondId])assert.equal((await call("/api/admin/settings/profit","PUT",{accountId:account,investorBps:10000},admin)).status,200);
   const returnPath=nextPath+"/capital-returns";
   const initialReceipt=(await call(returnPath,"GET",undefined,admin)).data.receipts[0];
   const credit={receiptId:initialReceipt.id,entries:[{accountId:investorId,amount:"210"},{accountId:secondId,amount:"90"}]};
@@ -428,7 +429,7 @@ test("staff requests, role checks, stock movement and delivery lifecycle",async(
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM installment_receipt_funding_weights WHERE receipt_id=$1",[reverseMonthly.receiptId])).rows[0].n,0);
   const earnings = await call("/api/investor/summary","GET",undefined,investor);
   const partner = await call("/api/investor/summary","GET",undefined,secondInvestor);
-  assert.equal(BigInt(earnings.data.received_profit_uzs)+BigInt(partner.data.received_profit_uzs),11n);
+  assert.equal(BigInt(earnings.data.received_profit_cents)+BigInt(partner.data.received_profit_cents),935n);
   assert.equal(BigInt(earnings.data.returned_uzs)+BigInt(partner.data.returned_uzs),389n);
 
   for (const [i,row] of schedule.data.schedule.entries()) {
@@ -439,9 +440,9 @@ test("staff requests, role checks, stock movement and delivery lifecycle",async(
   const settledOther=(await call("/api/investor/summary","GET",undefined,secondInvestor)).data;
   assert.equal(settledOwn.outstanding_uzs,"0");
   assert.equal(settledOther.outstanding_uzs,"0");
-  assert.equal(BigInt(settledOwn.received_profit_uzs)+BigInt(settledOther.received_profit_uzs),84n);
+  assert.equal(BigInt(settledOwn.received_profit_cents)+BigInt(settledOther.received_profit_cents),7140n);
   const periodReport=(await call(period,"GET",undefined,investor)).data;
-  assert.equal(periodReport.months[0].received_profit,settledOwn.received_profit_uzs);
+  assert.equal(periodReport.months[0].received_profit_cents,settledOwn.received_profit_cents);
   assert.equal(periodReport.months[0].returned,"700");
   const postedSchedule=(await call(schedulePath,"GET",undefined,seller)).data;
   assert.equal(postedSchedule.contract.status,"settled");

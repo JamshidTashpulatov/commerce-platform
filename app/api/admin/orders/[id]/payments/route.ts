@@ -4,6 +4,7 @@ import {requireStoreRole} from "../../../../../../lib/server/auth";
 import {priceInstallment} from "../../../../../../lib/installment-pricing";
 import {installmentPolicy} from "../../../../../../lib/server/installment-policy";
 import {isUuid,sameOrigin,smallJson,privateHeaders} from "../../../../../../lib/server/http";
+import {syncOrderProfit} from "../../../../../../lib/server/profit-posting";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
@@ -36,7 +37,10 @@ export async function POST(request:Request,{params}:Ctx){
  if(!isUuid(id)||!b)return reply({error:"Ma’lumotlarni tekshiring"},400);
  const action=b.action;
  if(action==="terms"){
-  if(b.type==="cash"){
+  if(b.type==="cost"){
+   // Adds the cost to a cash order saved without one, so its profit can be distributed. Administrator only.
+   if(!amount(b.cost)||BigInt(b.cost)<=BigInt(0))return reply({error:"Tan narxini tekshiring"},400);
+  }else if(b.type==="cash"){
    if(!amount(b.total)||BigInt(b.total)<=BigInt(0)||b.initial!=="0")return reply({error:"Kelishilgan summani tekshiring"},400);
    // Optional for cash: what the product cost. Investors can be assigned only when it is recorded.
    if(b.cost!==undefined&&b.cost!==""&&b.cost!==null&&(!amount(b.cost)||BigInt(b.cost)<=BigInt(0)))return reply({error:"Tan narxini tekshiring"},400);
@@ -62,7 +66,13 @@ export async function POST(request:Request,{params}:Ctx){
  const t=terms.rows[0];let event:string;
  const activeContract=await c.query("SELECT 1 FROM installment_contracts WHERE store_id=$1 AND order_id=$2 AND status IN ('active','settled')",[store,id]);
  if(activeContract.rowCount)return await fail("Faol nasiya shartnomasi mavjud. Ushbu to‘lovlar alohida boshqariladi.");
- if(action==="terms"){
+ if(action==="terms"&&b.type==="cost"){
+  if(member.role==="seller")return await fail("Tan narxini administrator qo‘shadi",403);
+  if(!t||t.payment_type!=="cash")return await fail("Bu amal faqat naqd buyurtma uchun");
+  const set=await c.query("UPDATE order_payment_terms SET cost_uzs=$3 WHERE store_id=$1 AND order_id=$2 AND cost_uzs IS NULL RETURNING order_id",[store,id,b.cost]);
+  if(!set.rowCount)return await fail("Tan narxi allaqachon kiritilgan");
+  event="payment_terms_saved";
+ }else if(action==="terms"){
   const funding=await c.query("SELECT 1 FROM order_funding_allocations WHERE store_id=$1 AND order_id=$2 LIMIT 1",[store,id]);
   if(funding.rowCount)return await fail("Avval investor taqsimotini olib tashlang");
   const existing=await c.query("SELECT 1 FROM order_manual_receipts WHERE store_id=$1 AND order_id=$2 LIMIT 1",[store,id]);
@@ -88,10 +98,21 @@ export async function POST(request:Request,{params}:Ctx){
   if(BigInt(balance.rows[0].received)+BigInt(String(b.amount))>cap)return await fail("To‘lov ruxsat etilgan qoldiqdan oshmoqda");
   const result=await c.query("INSERT INTO order_manual_receipts(store_id,order_id,amount_uzs,kind,method,received_on,idempotency_key,recorded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(store_id,idempotency_key) DO NOTHING RETURNING id",[store,id,b.amount,t.payment_type==="cash"?"cash":"initial",b.method,b.date,b.key,member.account_id]);
   if(!result.rowCount)return await fail("So‘rov takrorlandi. Yangilang.");
+  // A cash receipt of a sold, funded order returns principal and distributes its profit at once.
+  if(t.payment_type==="cash")await syncOrderProfit(c,store,id);
   event="manual_receipt_recorded";
  }else{
-  const credited=await c.query("SELECT 1 FROM investor_initial_returns WHERE store_id=$1 AND receipt_id=$2 LIMIT 1",[store,b.receiptId]);
-  if(credited.rowCount)return await fail("Investor kapitaliga qaytarilgan to‘lovni bekor qilish uchun alohida moliyaviy tuzatish kerak");
+  const credited=await c.query("SELECT investor_account_id,amount_uzs FROM investor_initial_returns WHERE store_id=$1 AND receipt_id=$2 ORDER BY investor_account_id",[store,b.receiptId]);
+  if(credited.rowCount){
+   // A cash receipt is posted automatically, so it can be reversed while the capital it returned is still free.
+   if(t?.payment_type!=="cash")return await fail("Investor kapitaliga qaytarilgan to‘lovni bekor qilish uchun alohida moliyaviy tuzatish kerak");
+   for(const row of credited.rows){
+    await c.query("SELECT 1 FROM memberships WHERE store_id=$1 AND account_id=$2 FOR UPDATE",[store,row.investor_account_id]);
+    const free=await c.query(`SELECT ((SELECT COALESCE(SUM(CASE event_type WHEN 'contribution' THEN amount_uzs WHEN 'withdrawal' THEN -amount_uzs ELSE 0 END),0) FROM investor_capital_events WHERE store_id=$1 AND investor_account_id=$2)
+      -(SELECT COALESCE(SUM(outstanding_uzs),0) FROM investor_funding_balances WHERE store_id=$1 AND investor_account_id=$2))::text AS free`,[store,row.investor_account_id]);
+    if(BigInt(free.rows[0].free)<BigInt(row.amount_uzs))return await fail("Bu to‘lovdan qaytgan kapital qayta ishlatilgan. Bekor qilib bo‘lmaydi, tafovut oching.");
+   }
+  }
   const receipt=await c.query("SELECT id FROM order_manual_receipts WHERE store_id=$1 AND order_id=$2 AND id=$3",[store,id,b.receiptId]);
   if(!receipt.rowCount)return await fail("To‘lov topilmadi",404);
   const result=await c.query("INSERT INTO order_receipt_reversals(store_id,receipt_id,reversed_by,reason) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING receipt_id",[store,b.receiptId,member.account_id,String(b.reason).trim()]);

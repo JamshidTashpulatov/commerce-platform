@@ -12,7 +12,7 @@ const storeId="00000000-0000-4000-8000-000000000001";
 // 2. funding covers the full cost exactly,
 // 3. only the administrator assigns investors.
 // How a cash receipt is split back to investors is NOT confirmed, so nothing may be posted for it.
-test("investors are assigned by the admin, in full, to cash and instalment orders; cash receipts post nothing",async()=>{
+test("investors are assigned by the admin, in full, to cash and instalment orders; a cash sale returns the cost and distributes the profit",async()=>{
   assert.equal(process.env.COMMERCE_TEST_MODE,"1");
   const url=new URL(process.env.DATABASE_URL);
   assert.equal(url.hostname,"127.0.0.1");assert.equal(url.pathname,"/commerce_test");
@@ -73,27 +73,31 @@ test("investors are assigned by the admin, in full, to cash and instalment order
     assert.equal((await call(cash+"/funding","GET",undefined,admin)).data.allocations.length,0);
     assert.equal((await call(cash+"/funding","PUT",full,admin)).status,200);
 
-    // The cash sale is paid and confirmed. Nothing is posted to investor ledgers: that rule is not confirmed yet.
-    const ledger=async()=>(await pool.query(`SELECT (SELECT count(*) FROM investor_initial_returns WHERE store_id=$1)::int AS initial_returns,
-      (SELECT count(*) FROM investor_monthly_allocations WHERE store_id=$1)::int AS monthly,
-      (SELECT count(*) FROM investor_capital_events WHERE store_id=$1)::int AS events`,[storeId])).rows[0];
-    const before=await ledger();
+    // The cash sale is paid and confirmed. Cost 10 000 000, price 11 000 000: the cost returns to A and B in
+    // full, and the 1 000 000 profit is distributed (tariff 100/0 for both, so no company share).
+    for(const investor of [a,b])assert.equal((await call("/api/admin/settings/profit","PUT",{accountId:investor.id,investorBps:10000},admin)).status,200);
     const paid=await call(cash+"/payments","POST",{action:"receipt",amount:"11000000",method:"cash",date,key:randomUUID()},seller);
     assert.equal(paid.status,201);
+    const orderId=cash.split("/").pop();
+    // Nothing is posted before the sale is confirmed.
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM profit_ledger WHERE store_id=$1 AND order_id=$2",[storeId,orderId])).rows[0].n,0);
     const detail=await call(cash,"GET",undefined,seller);
     assert.equal((await call(cash+"/sale","POST",{revision:detail.data.order.revision},seller)).status,200);
-    assert.deepEqual(await ledger(),before);
+    const balances=(await pool.query("SELECT investor_account_id,amount_uzs::text,returned_uzs::text,outstanding_uzs::text FROM investor_funding_balances WHERE store_id=$1 AND order_id=$2 ORDER BY amount_uzs DESC",[storeId,orderId])).rows;
+    assert.deepEqual(balances.map(r=>[r.amount_uzs,r.returned_uzs,r.outstanding_uzs]),[["6000000","6000000","0"],["4000000","4000000","0"]]);
+    const lines=(await pool.query("SELECT beneficiary,account_id,amount_cents::text AS cents FROM active_profit_ledger WHERE store_id=$1 AND order_id=$2",[storeId,orderId])).rows;
+    const cents=(beneficiary,account=null)=>lines.find(l=>l.beneficiary===beneficiary&&l.account_id===account)?.cents;
+    assert.deepEqual([cents("ehson"),cents("buxgalteriya"),cents("seller"),cents("investor",a.id),cents("investor",b.id)],["5000000","5000000","5000000","51000000","34000000"]);
+    assert.equal(lines.reduce((n,l)=>n+BigInt(l.cents),0n),100000000n);
+    // The instalment-only capital return screen has nothing to do with a cash sale.
     const returns=await call(cash+"/capital-returns","GET",undefined,admin);
     assert.deepEqual(returns.data.receipts,[]);
     const receiptId=(await call(cash+"/payments","GET",undefined,seller)).data.receipts[0].id;
     assert.equal((await call(cash+"/capital-returns","POST",{receiptId,entries:[{accountId:a.id,amount:"6000000"},{accountId:b.id,amount:"5000000"}]},admin)).status,404);
-    assert.deepEqual(await ledger(),before);
-    // The assigned capital stays outstanding and reduces what each investor has free.
-    const balances=(await pool.query("SELECT investor_account_id,amount_uzs::text,returned_uzs::text,outstanding_uzs::text FROM investor_funding_balances WHERE store_id=$1 AND order_id=$2 ORDER BY amount_uzs DESC",[storeId,cash.split("/").pop()])).rows;
-    assert.deepEqual(balances.map(r=>[r.amount_uzs,r.returned_uzs,r.outstanding_uzs]),[["6000000","0","6000000"],["4000000","0","4000000"]]);
+    // The returned capital is free again.
     const listed=(await call("/api/admin/investors","GET",undefined,admin)).data.items;
-    assert.equal(listed.find(i=>i.account_id===a.id).available,"4000000");
-    assert.equal(listed.find(i=>i.account_id===b.id).available,"1000000");
+    assert.equal(listed.find(i=>i.account_id===a.id).available,"10000000");
+    assert.equal(listed.find(i=>i.account_id===b.id).available,"5000000");
     // After the sale the allocation is locked, for the admin too.
     assert.equal((await call(cash+"/funding","PUT",{allocations:[]},admin)).status,409);
 

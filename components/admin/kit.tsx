@@ -20,7 +20,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { CURRENCY, MONEY_MAX_DIGITS, formatMoney, groupMoneyDigits } from "@/lib/money";
+import { CURRENCY, MONEY_MAX_DIGITS, formatCents, formatMoney, groupMoneyDigits } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 export type StaffRole = "owner" | "admin" | "seller";
@@ -120,6 +120,11 @@ export function Stat({ label, value, hint, tone }: { label: string; value: React
 
 export function Money({ value, className }: { value: string | bigint | null | undefined; className?: string }) {
   return <span className={cn("tabular-nums whitespace-nowrap", className)}>{value === null || value === undefined ? "—" : formatSum(value)}</span>;
+}
+
+/** An amount stored in cents (distributed profit): "$21.25". */
+export function MoneyCents({ value, className }: { value: string | bigint | null | undefined; className?: string }) {
+  return <span className={cn("tabular-nums whitespace-nowrap", className)}>{formatCents(value)}</span>;
 }
 
 export function LoadingBlock({ rows = 3, label = "Yuklanmoqda" }: { rows?: number; label?: string }) {
