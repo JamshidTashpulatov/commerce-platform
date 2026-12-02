@@ -1,7 +1,7 @@
 # Profit distribution (design, waiting for the owner's yes)
 
 Status: **design only**. Nothing here is built, migrated or deployed. The rule was confirmed by the
-owner on 2026-12-02; the choices marked "open" below still need his answer.
+owner on 2026-12-02; the choices listed under "Open points" still need his answer.
 
 This replaces the earlier direction in `PROFIT-ALLOCATION.md` that all profit goes to the investors
 who funded the product. What does **not** change: the cost (principal) of a product returns in full
@@ -29,9 +29,11 @@ instalment is a principal return with no profit in it.
    in the Finance section, next to each investor's own profit.
 7. Amounts are shown with cents.
 
-**Assumption to confirm (open 1):** founders are also investors and have no tariff in the owner's
-list. When a founder funds a product, this design treats their tariff as 100 / 0: they keep their
-whole part, and nothing from it goes to the company share.
+**Founders who fund a product (confirmed 2026-12-02, in the owner's words: "Ta'sischilarni puli
+to'liq o'zlari olishadi").** Founders are also investors. When a founder funds a product their
+tariff is 100 / 0: they keep their whole part of the 85%, and nothing from it goes to the company
+share. Example: Abdujabbor funds a $1,000 product sold for $1,400. Ehson, Buxgalteriya and MIB get
+$20.00 each, Abdujabbor $340.00, the company $0.00.
 
 ## Worked examples
 
@@ -116,7 +118,7 @@ handled the same way, cumulatively. This also closes the gap noted in `PROFIT-AL
 cash receipt returns nothing to the investors.
 
 A cash sale without a cost or without funding cannot be distributed. It is listed in Finance as
-"taqsimlanmagan" until the cost and funding are entered (open 6).
+"taqsimlanmagan" until the cost and funding are entered (open 7).
 
 ## Where cents come from, and how to store them
 
@@ -145,14 +147,14 @@ to cents.
 - It has to be done in one release with production stopped for the migration.
 
 Option 1 delivers what the owner asked for (cents shown wherever a split produces them) with a small
-fraction of the risk. Option 2 can still be done later if prices in cents are ever wanted (open 2).
+fraction of the risk. Option 2 can still be done later if prices in cents are ever wanted (open 1).
 
 ## Data (Option 1)
 
 New, all additive:
 
 - `investor_tariffs`: investor, investor share in basis points, valid from, who set it. History is
-  kept; the current tariff is the latest row. Founders are 10000 (100 / 0) unless decided otherwise.
+  kept; the current tariff is the latest row. Founders are 10000 (100 / 0), as confirmed.
 - `investor_profiles.is_founder` and `founder_order`: who shares the company part, in a fixed order.
 - `order_profit_terms`: per sold order, the frozen percentages and the frozen list of founders.
   `order_funding_allocations.investor_bps`: the frozen tariff of each funding investor.
@@ -195,19 +197,18 @@ Changed:
 
 ## Open points for the owner
 
-1. **Founders' own funding:** 100 / 0 (they keep their whole part) as assumed above, or another tariff?
-2. **Cents:** Option 1 (cents only for distributed profit, prices stay whole dollars) or Option 2
+1. **Cents:** Option 1 (cents only for distributed profit, prices stay whole dollars) or Option 2
    (everything in cents)?
-3. **Payouts:** are payouts to Ehson, Buxgalteriya, MIB and founders recorded by the administrator
+2. **Payouts:** are payouts to Ehson, Buxgalteriya, MIB and founders recorded by the administrator
    as "paid out" entries (date, amount, method, note), as proposed?
-4. **Tariffs:** may the administrator change an investor's tariff in Settings, with history? A change
+3. **Tariffs:** may the administrator change an investor's tariff in Settings, with history? A change
    would apply to sales confirmed after it; earlier sales keep their frozen tariff.
-5. **MIB:** what does it stand for, and what label should the page show?
-6. **Sales already in the system:** apply the rule only to receipts recorded after the switch (the
+4. **MIB:** what does it stand for, and what label should the page show?
+5. **Sales already in the system:** apply the rule only to receipts recorded after the switch (the
    proposal), or recompute the few existing sales?
-7. **A sale at or below cost:** no profit, so nothing is distributed. Is the loss simply the
+6. **A sale at or below cost:** no profit, so nothing is distributed. Is the loss simply the
    investors' (their principal does not fully return), with nothing charged to the funds or founders?
-8. **A cash sale without cost or funding:** stays undistributed until both are entered. Acceptable?
+7. **A cash sale without cost or funding:** stays undistributed until both are entered. Acceptable?
 
 ## Order of work after the yes
 
