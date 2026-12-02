@@ -203,7 +203,7 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
                 </span>
               </div>
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-                <dt className="text-muted-foreground">Boshlang‘ichdan qaytgan</dt>
+                <dt className="text-muted-foreground">Boshlang‘ich yoki naqd to‘lovdan</dt>
                 <dd className="text-right">
                   <Money value={r.initial_returned_uzs} className={wrong ? "font-medium text-destructive" : undefined} />
                   {wrong && (
@@ -243,7 +243,7 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
               <TableHead>Investor</TableHead>
               <TableHead className="text-right">Qo‘shgan</TableHead>
               <TableHead className="hidden text-right sm:table-cell">Ulush</TableHead>
-              <TableHead className="text-right">Boshlang‘ichdan qaytgan</TableHead>
+              <TableHead className="text-right">Boshlang‘ich yoki naqd to‘lovdan</TableHead>
               <TableHead className="text-right">Oylikdan qaytgan</TableHead>
               <TableHead className="text-right">Foyda</TableHead>
               <TableHead className="text-right">Qoldiq</TableHead>
