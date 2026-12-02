@@ -1,6 +1,7 @@
 # Profit distribution
 
-Status: the rule and the choices under "Decisions" were confirmed by the owner on 2026-12-02.
+Status: built. The rule and the choices under "Decisions" were confirmed by the owner on 2026-12-02.
+Not deployed until he approves; migration 034 goes first.
 
 This replaces the earlier direction in `PROFIT-ALLOCATION.md` that all profit goes to the investors
 who funded the product. What does **not** change: the cost (principal) of a product returns in full
@@ -149,51 +150,48 @@ to cents.
 Option 1 delivers what the owner asked for (cents shown wherever a split produces them) with a small
 fraction of the risk. Option 2 can still be done later if prices in cents are ever wanted. The owner chose Option 1.
 
-## Data (Option 1)
+## How it is built
 
-New, all additive:
+Migration `034_profit_distribution.sql`, all additive:
 
-- `investor_tariffs`: investor, investor share in basis points, valid from, who set it. History is
-  kept; the current tariff is the latest row. Founders are 10000 (100 / 0), as confirmed.
-- `investor_profiles.is_founder` and `founder_order`: who shares the company part, in a fixed order.
-- `order_profit_terms`: per sold order, the frozen percentages and the frozen list of founders.
-  `order_funding_allocations.investor_bps`: the frozen tariff of each funding investor.
-- `profit_ledger`: one line per receipt and beneficiary: order, receipt (monthly or cash),
-  beneficiary kind (`ehson`, `buxgalteriya`, `mib`, `investor`, `founder`), account when it is a
-  person, signed `amount_cents`. Reversing a receipt removes its lines from the balances, exactly as
-  reversed receipts are excluded today.
-- `profit_payouts` and their reversals: money actually paid out to a fund or a person, in cents,
-  with date, method, note, one idempotency key, recorded by.
+- `investor_tariffs`: an investor's own share in basis points, with history; the latest row is current.
+- `founders`: who shares the company part, in a fixed order. A founder's tariff is always 100 / 0.
+- `order_profit_terms`: frozen for a sold order at its first distribution: the three percentages,
+  each funding investor's tariff and the founders at that moment.
+- `cash_receipt_postings`: how each receipt of a cash sale divides into returned principal and
+  profit (whole dollars). The principal part is written to `investor_initial_returns`.
+- `profit_ledger` and the view `active_profit_ledger`: one line per receipt and beneficiary
+  (`ehson`, `buxgalteriya`, `seller`, `investor`, `founder`), in cents. A reversed receipt drops out
+  of every balance.
+- `investor_report_movements` no longer carries profit; profit is read from the ledger.
 
-Changed:
+Code:
 
-- `lib/server/monthly-posting.ts`: the profit part of a receipt goes through the distribution
-  instead of being credited whole to the investors. `investor_monthly_allocations.profit_uzs` keeps
-  its old rows; new postings write the investor's profit to the ledger.
-- `app/api/admin/orders/[id]/payments`: cash receipts post principal and profit (new).
-- Investor summary, activity and portfolio endpoints, the investor portal, the per-investor table on
-  the order page: "profit" becomes the investor's own share after the 15% and the tariff.
-- `app/api/admin/finance` and the Finance page: balances and history (below).
-- The cashbook: payouts are money leaving the fund.
-- `lib/money.ts`: `formatCents`.
-- Tests: `monthly-allocation.test.mjs`, `investor-allocation.integration.mjs`,
-  `staff-api.integration.mjs`, `initial-return.integration.mjs`, `monthly-overpayment.integration.mjs`,
-  `optional-initial.integration.mjs`, `order-overview.integration.mjs`,
-  `investor-funding-rules.integration.mjs` assert today's "all profit to investors" numbers and get
-  new expected values. New: a unit test file for the distribution (the three examples above, ties,
-  cumulative reconciliation) and an integration test from sale to payout.
+- `lib/profit-distribution.ts`: the division, pure, with the worked examples as unit tests.
+- `lib/server/profit-posting.ts`: `syncOrderProfit` brings an order's postings up to date. It only
+  adds lines for receipts that have none, so it is called freely: after a monthly or cash receipt,
+  when the sale is confirmed, when funding is saved, and for every sold order when a tariff or the
+  founders change (`syncAllProfit`, also behind "Qayta hisoblash" in Finance). That last call is how
+  the rule is applied to sales already in the system.
+- `PUT /api/admin/settings/profit`: tariff and founder flag (owner, administrator).
+  `GET /api/admin/finance/distribution`: totals, founders, investors, history, sales still waiting.
+- `investor_monthly_allocations.profit_uzs` is still written: it is the receipt's profit before the
+  division. What an investor has earned is read from the ledger (`received_profit_cents`,
+  `company_share_cents` in the investor endpoints).
+- A sold order without investors may get them once (administrator); a cash order saved without a
+  cost may get it (`action: "terms", type: "cost"`). A cash receipt can be reversed by the
+  administrator while the capital it returned is still free.
+
+Not built: recording money actually handed over to a fund or a founder (the owner asked for
+automatic crediting only).
 
 ## Finance section
 
-- Four balances at the top: Ehson, Buxgalteriya, MIB, Kompaniya ulushi. Each: credited, paid out,
-  balance.
-- Founders: one row per founder with credited, paid out, balance.
-- Investors: each investor's own profit, paid out, balance (today's "distribution" entries stay as
-  their payouts).
-- History: every ledger line and payout, newest first, filter by beneficiary and by period, each
-  line linked to its order.
-- "To‘lab berish" (administrator only): record a payout to a fund, a founder or an investor. It
-  cannot exceed the balance. A wrong payout is reversed, not edited.
+- Five totals at the top: Ehson, Buxgalteriya, Sotuvchi (Izzat), Kompaniya ulushi, Investorlar foydasi.
+- Founders: from the company share, and from their own funding.
+- Investors: each investor's own profit.
+- History: one row per receipt with what each kind of beneficiary got, newest first, linked to the order.
+- Sales not distributed yet, with what is missing. "Qayta hisoblash" recomputes.
 
 ## Decisions (the owner's answers, 2026-12-02)
 
@@ -214,12 +212,3 @@ Changed:
    automatically as soon as the missing piece is entered. So that this is always possible, the
    administrator may assign investors to an already sold order that has none, and may add the cost to
    a cash order that was saved without one.
-
-## Order of work after the yes
-
-1. Tariffs, founders and the frozen terms on the order (migration, Settings screen).
-2. The distribution function with unit tests for the examples.
-3. Posting for monthly receipts, then cash receipts; reversal.
-4. Finance balances, history and payouts.
-5. Investor-facing numbers.
-6. Release with the migration applied first; nothing on production before the owner approves.

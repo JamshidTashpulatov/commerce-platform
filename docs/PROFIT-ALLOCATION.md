@@ -3,8 +3,7 @@
 > **Superseded for profit (2026-12-02).** The owner confirmed a new rule: from net profit 15% goes to
 > Ehson, Buxgalteriya and MIB (5% each), and the other 85% is shared between the funding investors
 > and the company by each investor's tariff, the company share going equally to the founders. See
-> `PROFIT-DISTRIBUTION.md` (design, not built yet). Until it is built the application still behaves as
-> described below. What stays true afterwards: principal returns in full to the funding investors,
+> `PROFIT-DISTRIBUTION.md`. What stays true from this document: principal returns in full to the funding investors,
 > the cumulative principal formula, and the rules for assigning investors to orders.
 The business has no separate profit share. Each financed sale is associated with the investors who funded it. Incoming customer repayments attributable to that sale must be attributed only to those participating investors, rather than the entire investor pool. Recovered principal and profit must be recorded separately. The confirmed initial payment is also a return of investor principal, not profit. The intended workflow funds the acquisition cost first, then credits the actual initial receipt to the participating investors. Markup continues to use the remaining financed cost; the acquisition funding and outstanding principal are distinct. Confirmed rule: recovered principal can fund subsequent purchases before the original installment contract is settled. Once the actual receipt is recorded and its principal allocation is posted to the relevant investor, that amount is released from outstanding allocated capital into available capital. Scheduled or unreceived payments do not release capital. The previous proposed business-share model is superseded; historical coefficients must not be interpreted as a business share.
 ## Monthly receipts
