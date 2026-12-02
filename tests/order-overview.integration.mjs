@@ -54,6 +54,7 @@ test("the order page reads a per-investor table and a history, for staff only",a
     assert.equal((await call(path+"/customer","PUT",{customerId:customer.data.customer.id},seller)).status,200);
     assert.equal((await call(path+"/installments","POST",{action:"activate",months:6,firstDate:"2027-01-31"},seller)).status,201);
     for(const i of investors)assert.equal((await call("/api/admin/investors","POST",{accountId:i.id,type:"contribution",amount:"250",key:randomUUID()},admin)).status,201);
+    for(const i of investors)assert.equal((await call("/api/admin/settings/profit","PUT",{accountId:i.id,investorBps:10000},admin)).status,200);
     assert.equal((await call(path+"/funding","PUT",{allocations:investors.map(i=>({accountId:i.id,amount:"250"}))},admin)).status,200);
     const revision=(await call(path,"GET",undefined,seller)).data.order.revision;
     assert.equal((await call(path+"/sale","POST",{revision},seller)).status,200);
@@ -61,7 +62,7 @@ test("the order page reads a per-investor table and a history, for staff only",a
     const fundedView=(await table(seller)).data;
     assert.equal(fundedView.fully_funded,true);assert.equal(fundedView.cost,"1250");
     assert.deepEqual(fundedView.investors.map(r=>[r.invested_uzs,r.share_bps,r.initial_returned_uzs,r.outstanding_uzs]),Array(5).fill(["250",2000,"0","250"]));
-    assert.deepEqual(fundedView.totals,{invested_uzs:"1250",initial_returned_uzs:"0",monthly_principal_uzs:"0",profit_uzs:"0",outstanding_uzs:"1250"});
+    assert.deepEqual(fundedView.totals,{invested_uzs:"1250",initial_returned_uzs:"0",monthly_principal_uzs:"0",profit_cents:"0",outstanding_uzs:"1250"});
 
     // The stuck-order case: 250 and 250 written to two investors, nothing to the other three.
     // The table says so and shows what each investor should have: 100.
@@ -82,8 +83,11 @@ test("the order page reads a per-investor table and a history, for staff only",a
     assert.equal((await call(path+"/installments","POST",{action:"receipt",scheduleId:rows[0].id,amount:"155",date,method:"cash",key:randomUUID()},seller)).status,201);
     const paid=(await table(seller)).data;
     assert.equal(paid.initial_mismatch,false);
-    assert.deepEqual(paid.investors.map(r=>[r.initial_returned_uzs,r.initial_expected_uzs,r.monthly_principal_uzs,r.profit_uzs,r.outstanding_uzs]),Array(5).fill(["100",null,"25","6","125"]));
-    assert.deepEqual(paid.totals,{invested_uzs:"1250",initial_returned_uzs:"500",monthly_principal_uzs:"125",profit_uzs:"30",outstanding_uzs:"625"});
+    assert.deepEqual(paid.investors.map(r=>[r.initial_returned_uzs,r.initial_expected_uzs,r.monthly_principal_uzs,r.profit_cents,r.outstanding_uzs]),Array(5).fill(["100",null,"25","510","125"]));
+    // Profit 30.00: Ehson, Buxgalteriya and the seller 1.50 each; the five investors 25.50, 5.10 each; no company share at 100/0.
+    assert.deepEqual(paid.distribution,{frozen:true,ehson_cents:"150",buxgalteriya_cents:"150",seller_cents:"150",investors_cents:"2550",company_cents:"0"});
+    assert.ok(paid.investors.every(r=>r.investor_bps===10000));
+    assert.deepEqual(paid.totals,{invested_uzs:"1250",initial_returned_uzs:"500",monthly_principal_uzs:"125",profit_cents:"2550",outstanding_uzs:"625"});
 
     // History: newest first, action and role only.
     const history=await call(path+"/history","GET",undefined,seller);

@@ -23,9 +23,11 @@ export async function GET(){
     const allocated=allocations.rows.reduce<bigint>((s,r)=>s+BigInt(r.amount_uzs),BigInt(0));
     const returned=allocations.rows.reduce<bigint>((s,r)=>s+BigInt(r.returned_uzs),BigInt(0));
     const outstanding=allocated-returned;
-    const earnings=await c.query("SELECT COALESCE(SUM(profit_uzs),0)::text AS profit FROM active_monthly_allocations WHERE store_id=$1 AND investor_account_id=$2",[storeId,member.account_id]);
+    // Profit is what the distribution credited to this person, in cents: their own share as an
+    // investor, and their part of the company share if they are a founder.
+    const earnings=await c.query("SELECT COALESCE(SUM(amount_cents) FILTER(WHERE beneficiary='investor'),0)::text AS own,COALESCE(SUM(amount_cents) FILTER(WHERE beneficiary='founder'),0)::text AS company FROM active_profit_ledger WHERE store_id=$1 AND account_id=$2",[storeId,member.account_id]);
     await c.query("COMMIT");
-    return NextResponse.json({currency:"USD",received_profit_uzs:earnings.rows[0].profit,...rows[0],allocated_uzs:allocated.toString(),returned_uzs:returned.toString(),outstanding_uzs:outstanding.toString(),available_uzs:(BigInt(rows[0].contributions_uzs)-BigInt(rows[0].withdrawals_uzs)-outstanding).toString(),allocations:allocations.rows},{headers});
+    return NextResponse.json({currency:"USD",received_profit_cents:earnings.rows[0].own,company_share_cents:earnings.rows[0].company,...rows[0],allocated_uzs:allocated.toString(),returned_uzs:returned.toString(),outstanding_uzs:outstanding.toString(),available_uzs:(BigInt(rows[0].contributions_uzs)-BigInt(rows[0].withdrawals_uzs)-outstanding).toString(),allocations:allocations.rows},{headers});
     }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
   }catch{return NextResponse.json({error:"Xizmat vaqtincha ishlamayapti"},{status:503,headers});}
 }

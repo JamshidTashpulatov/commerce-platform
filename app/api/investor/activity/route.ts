@@ -26,12 +26,24 @@ export async function GET(request:Request){
  COALESCE(SUM(amount_uzs) FILTER(WHERE event_type='contribution'),0)::text AS contributed,
  COALESCE(SUM(amount_uzs) FILTER(WHERE event_type='withdrawal'),0)::text AS withdrawn,
  COALESCE(SUM(amount_uzs) FILTER(WHERE event_type='distribution'),0)::text AS distributed,
- COALESCE(SUM(amount_uzs) FILTER(WHERE event_type IN ('principal_return','principal_correction')),0)::text AS returned,
- COALESCE(SUM(amount_uzs) FILTER(WHERE event_type IN ('received_profit','profit_correction')),0)::text AS received_profit
+ COALESCE(SUM(amount_uzs) FILTER(WHERE event_type IN ('principal_return','principal_correction')),0)::text AS returned
  FROM investor_report_movements WHERE ${filter} GROUP BY 1 ORDER BY 1`,values);
  const entries=await c.query(`SELECT id,event_type,amount_uzs::text,created_at FROM investor_report_movements WHERE ${filter} ORDER BY created_at DESC,id DESC,event_type LIMIT 201`,values);
+ // Profit comes from the distribution ledger, in cents: the investor's own share and, for a founder, the company share.
+ const ledgerFilter="l.store_id=$1 AND l.account_id=$2 AND l.created_at >= ($3::date::timestamp AT TIME ZONE 'Asia/Tashkent') AND l.created_at < (($4::date+1)::timestamp AT TIME ZONE 'Asia/Tashkent')";
+ const profit=await c.query(`SELECT to_char(l.created_at AT TIME ZONE 'Asia/Tashkent','YYYY-MM') AS month,
+  COALESCE(SUM(l.amount_cents) FILTER(WHERE l.beneficiary='investor'),0)::text AS received_profit_cents,
+  COALESCE(SUM(l.amount_cents) FILTER(WHERE l.beneficiary='founder'),0)::text AS company_share_cents
+  FROM active_profit_ledger l WHERE ${ledgerFilter} GROUP BY 1`,values);
+ const lines=await c.query(`SELECT l.id,CASE l.beneficiary WHEN 'founder' THEN 'company_share' ELSE 'received_profit' END AS event_type,l.amount_cents::text,l.created_at
+  FROM active_profit_ledger l WHERE ${ledgerFilter} ORDER BY l.created_at DESC,l.id DESC LIMIT 201`,values);
  await c.query("COMMIT");
- return reply({from,to,months:months.rows,entries:entries.rows.slice(0,200),truncated:entries.rows.length>200});
+ const byMonth=new Map<string,Record<string,string>>();
+ const blank={contributed:"0",withdrawn:"0",distributed:"0",returned:"0",received_profit_cents:"0",company_share_cents:"0"};
+ for(const m of months.rows)byMonth.set(m.month,{...blank,...m});
+ for(const m of profit.rows)byMonth.set(m.month,{...(byMonth.get(m.month)??{...blank,month:m.month}),...m});
+ const all=[...entries.rows,...lines.rows].sort((a,b)=>b.created_at.getTime()-a.created_at.getTime());
+ return reply({from,to,months:[...byMonth.values()].sort((a,b)=>a.month<b.month?-1:1),entries:all.slice(0,200),truncated:all.length>200});
  }catch{await c.query("ROLLBACK");return reply({error:"Hisobotni yuklab bo‘lmadi"},503);}finally{c.release();}
  }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}
 }

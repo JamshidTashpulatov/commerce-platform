@@ -2,7 +2,7 @@
 
 import { CheckIcon, EllipsisIcon, PlusIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { EmptyState, Money, Notice, StatusBadge, TableFrame, formatDay, formatStamp, formatSum, roleLabels, type StaffRole } from "./kit";
+import { EmptyState, Money, MoneyCents, Notice, StatusBadge, TableFrame, formatDay, formatStamp, formatSum, roleLabels, type StaffRole } from "./kit";
 import type { OrderEvent, OrderInvestors, OrderProgress } from "./order-progress";
 import { paymentMethods } from "./order-payments";
 import { Button } from "@/components/ui/button";
@@ -184,6 +184,11 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
           Tan narxi to‘liq qoplanmagan: <Money value={t.invested_uzs} /> / <Money value={data.cost} />.
         </Notice>
       )}
+      {data.distribution && data.distribution.investors_cents !== "0" && (
+        <p className="text-sm text-muted-foreground">
+          Foydadan: Ehson <MoneyCents value={data.distribution.ehson_cents} />, Buxgalteriya <MoneyCents value={data.distribution.buxgalteriya_cents} />, Sotuvchi <MoneyCents value={data.distribution.seller_cents} />, kompaniya <MoneyCents value={data.distribution.company_cents} />, investorlar <MoneyCents value={data.distribution.investors_cents} />.
+        </p>
+      )}
       {/* Phone: one card per investor, every number visible without sideways scrolling. */}
       <ul className="flex flex-col divide-y rounded-lg border text-sm sm:hidden">
         {data.investors.map(r => {
@@ -194,6 +199,7 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
                 <span className="font-medium">{r.name}</span>
                 <span className="text-muted-foreground tabular-nums">
                   <Money value={r.invested_uzs} /> · {percent(r.share_bps)}
+                  {r.investor_bps !== null ? ` · tarif ${r.investor_bps / 100}/${100 - r.investor_bps / 100}` : ""}
                 </span>
               </div>
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
@@ -212,7 +218,7 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
                 </dd>
                 <dt className="text-muted-foreground">Foyda</dt>
                 <dd className="text-right">
-                  <Money value={r.profit_uzs} />
+                  <MoneyCents value={r.profit_cents} />
                 </dd>
                 <dt className="text-muted-foreground">Qoldiq</dt>
                 <dd className="text-right font-medium">
@@ -251,6 +257,7 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
                   <TableCell className="font-medium">
                     {r.name}
                     <span className="block font-normal text-muted-foreground tabular-nums sm:hidden">{percent(r.share_bps)}</span>
+                    {r.investor_bps !== null && <span className="block font-normal text-muted-foreground tabular-nums max-sm:hidden">tarif {r.investor_bps / 100}/{100 - r.investor_bps / 100}</span>}
                   </TableCell>
                   <TableCell className="text-right">
                     <Money value={r.invested_uzs} />
@@ -268,7 +275,7 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
                     <Money value={r.monthly_principal_uzs} />
                   </TableCell>
                   <TableCell className="text-right">
-                    <Money value={r.profit_uzs} />
+                    <MoneyCents value={r.profit_cents} />
                   </TableCell>
                   <TableCell className="text-right font-medium">
                     <Money value={r.outstanding_uzs} />
@@ -291,7 +298,7 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
                 <Money value={t.monthly_principal_uzs} />
               </TableCell>
               <TableCell className="text-right">
-                <Money value={t.profit_uzs} />
+                <MoneyCents value={t.profit_cents} />
               </TableCell>
               <TableCell className="text-right">
                 <Money value={t.outstanding_uzs} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { ProfitDistribution } from "@/components/admin/profit-distribution";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AmountBars, ShareDonut, chartColors } from "@/components/admin/charts";
@@ -41,6 +42,7 @@ export default function Finance() {
         <ErrorState message={error || "Yuklanmadi"} onRetry={() => void load()} />
       ) : (
         <>
+          <ProfitDistribution />
           <Section title="Qayd etilgan pul harakati" description="Bu bank yoki naqd kassa qoldig‘i emas. Faqat mavjud qaydlar asosida hisoblangan.">
             <StatGrid>
               <Stat label="Sof qayd etilgan harakat" value={<Money value={data.recorded_fund_net_uzs} />} />

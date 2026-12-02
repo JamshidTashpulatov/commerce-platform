@@ -27,8 +27,9 @@ export type OrderInvestors = {
   cost: string | null;
   fully_funded: boolean;
   initial_mismatch: boolean;
-  investors: { account_id: string; name: string; invested_uzs: string; share_bps: number; initial_returned_uzs: string; initial_expected_uzs: string | null; monthly_principal_uzs: string; profit_uzs: string; outstanding_uzs: string }[];
-  totals: { invested_uzs: string; initial_returned_uzs: string; monthly_principal_uzs: string; profit_uzs: string; outstanding_uzs: string };
+  investors: { account_id: string; name: string; invested_uzs: string; share_bps: number; initial_returned_uzs: string; initial_expected_uzs: string | null; monthly_principal_uzs: string; profit_cents: string; investor_bps: number | null; outstanding_uzs: string }[];
+  totals: { invested_uzs: string; initial_returned_uzs: string; monthly_principal_uzs: string; profit_cents: string; outstanding_uzs: string };
+  distribution?: { frozen: boolean; ehson_cents: string; buxgalteriya_cents: string; seller_cents: string; investors_cents: string; company_cents: string };
 };
 export type OrderEvent = { id: string; action: string; created_at: string; actor_role: string | null };
 export type WebsiteRequest = {

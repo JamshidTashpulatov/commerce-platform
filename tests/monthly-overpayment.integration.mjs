@@ -47,6 +47,7 @@ test("a monthly payment above the month's balance is spread over the following m
     assert.equal((await call(schedulePath,"POST",{action:"activate",months:6,firstDate:"2027-01-31"},seller)).status,201);
     for(const [investor,amount] of [[a,"750"],[b,"500"]])
       assert.equal((await call("/api/admin/investors","POST",{accountId:investor.id,type:"contribution",amount,key:randomUUID()},admin)).status,201);
+    for(const investor of [a,b])assert.equal((await call("/api/admin/settings/profit","PUT",{accountId:investor.id,investorBps:10000},admin)).status,200);
     assert.equal((await call(path+"/funding","PUT",{allocations:[{accountId:a.id,amount:"750"},{accountId:b.id,amount:"500"}]},admin)).status,200);
     const revision=(await call(path,"GET",undefined,seller)).data.order.revision;
     assert.equal((await call(path+"/sale","POST",{revision},seller)).status,200);
@@ -119,9 +120,10 @@ test("a monthly payment above the month's balance is spread over the following m
     assert.ok(done.schedule.every(r=>r.state==="paid"&&r.paid_uzs===r.amount_uzs));
     assert.deepEqual((await stored()).filter(r=>r.payment_key===all.key).map(r=>[r.sequence_no,r.amount]),[[1,"55"],[2,"155"],[3,"155"],[4,"155"],[5,"155"],[6,"155"]]);
     assert.deepEqual(await credited(),{principal:"750",profit:"180"});
-    for(const [investor,profit] of [[a,"108"],[b,"72"]]){
+    // Of the 180 profit, 15% goes to the funds; the investors share 153.00 by funding, 6:4.
+    for(const [investor,profit] of [[a,"9180"],[b,"6120"]]){
       const own=(await call("/api/investor/summary","GET",undefined,investor)).data;
-      assert.equal(own.outstanding_uzs,"0");assert.equal(own.received_profit_uzs,profit);
+      assert.equal(own.outstanding_uzs,"0");assert.equal(own.received_profit_cents,profit);
     }
     assert.equal((await call(schedulePath,"POST",{...payment,amount:"1",key:randomUUID()},seller)).status,409);
   }finally{await pool.end();}

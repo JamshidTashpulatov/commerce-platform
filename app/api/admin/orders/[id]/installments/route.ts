@@ -7,6 +7,7 @@ import {postMonthlyAllocation,validateMonthlyReversal} from "../../../../../../l
 import {spreadPayment,remainingBalance} from "../../../../../../lib/installment-spread";
 import {formatMoney} from "../../../../../../lib/money";
 import {createHash} from "node:crypto";
+import {syncOrderProfit} from "../../../../../../lib/server/profit-posting";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
@@ -108,6 +109,8 @@ export async function POST(request:Request,{params}:Ctx){
  const postingError=await postMonthlyAllocation(c,store,id,result.rows[0].id,part.amount);
  if(postingError)return await fail(postingError);
  }
+ // The profit part of the payment is distributed at once (funds, investors by tariff, founders).
+ await syncOrderProfit(c,store,id);
  event="installment_receipt_recorded";
  }else{
  const r=await c.query("SELECT r.id,r.payment_key FROM installment_receipts r JOIN installment_schedule s ON s.store_id=r.store_id AND s.id=r.schedule_id WHERE r.store_id=$1 AND s.contract_id=$2 AND r.id=$3",[store,existing.id,b.receiptId]);

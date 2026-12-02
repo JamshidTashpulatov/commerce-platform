@@ -26,9 +26,12 @@ export async function GET(_request:Request,{params}:Ctx){
    (SELECT COALESCE(SUM(i.amount_uzs),0) FROM investor_initial_returns i WHERE i.store_id=a.store_id AND i.order_id=a.order_id AND i.investor_account_id=a.investor_account_id
      AND NOT EXISTS(SELECT 1 FROM order_receipt_reversals v WHERE v.store_id=i.store_id AND v.receipt_id=i.receipt_id))::text AS initial_returned,
    (SELECT COALESCE(SUM(m.principal_uzs),0) FROM active_monthly_allocations m WHERE m.store_id=a.store_id AND m.order_id=a.order_id AND m.investor_account_id=a.investor_account_id)::text AS monthly_principal,
-   (SELECT COALESCE(SUM(m.profit_uzs),0) FROM active_monthly_allocations m WHERE m.store_id=a.store_id AND m.order_id=a.order_id AND m.investor_account_id=a.investor_account_id)::text AS profit
+   (SELECT COALESCE(SUM(l.amount_cents),0) FROM active_profit_ledger l WHERE l.store_id=a.store_id AND l.order_id=a.order_id AND l.beneficiary='investor' AND l.account_id=a.investor_account_id)::text AS profit
   FROM order_funding_allocations a LEFT JOIN investor_profiles p ON p.store_id=a.store_id AND p.account_id=a.investor_account_id
   WHERE a.store_id=$1 AND a.order_id=$2 ORDER BY a.amount_uzs DESC,name,a.investor_account_id`,[store,id]);
+ // What the order's profit gave to the funds and the company so far, and the tariff frozen for each investor.
+ const funds=await c.query("SELECT beneficiary,COALESCE(SUM(amount_cents),0)::text AS cents FROM active_profit_ledger WHERE store_id=$1 AND order_id=$2 GROUP BY 1",[store,id]);
+ const frozen=await c.query("SELECT investors FROM order_profit_terms WHERE store_id=$1 AND order_id=$2",[store,id]);
  await c.query("COMMIT");
  const cost=o.rows[0].cost?BigInt(o.rows[0].cost):null;
  const funded=rows.rows.reduce((n,r)=>n+BigInt(r.invested),zero);
@@ -45,12 +48,15 @@ export async function GET(_request:Request,{params}:Ctx){
    share_bps:funded>zero?Number((invested*BigInt(10000)+funded/BigInt(2))/funded):0,
    initial_returned_uzs:r.initial_returned,
    initial_expected_uzs:mismatch?expected!.get(r.account_id)!.toString():null,
-   monthly_principal_uzs:r.monthly_principal,profit_uzs:r.profit,
+   monthly_principal_uzs:r.monthly_principal,profit_cents:r.profit,
    outstanding_uzs:(invested-BigInt(r.initial_returned)-BigInt(r.monthly_principal)).toString()};
  });
- const sum=(k:"invested_uzs"|"initial_returned_uzs"|"monthly_principal_uzs"|"profit_uzs"|"outstanding_uzs")=>investors.reduce((n,r)=>n+BigInt(r[k]),zero).toString();
- return reply({cost:cost?.toString()??null,fully_funded:cost!==null&&funded===cost,initial_mismatch:mismatch,investors,
-  totals:{invested_uzs:sum("invested_uzs"),initial_returned_uzs:sum("initial_returned_uzs"),monthly_principal_uzs:sum("monthly_principal_uzs"),profit_uzs:sum("profit_uzs"),outstanding_uzs:sum("outstanding_uzs")}});
+ const sum=(k:"invested_uzs"|"initial_returned_uzs"|"monthly_principal_uzs"|"profit_cents"|"outstanding_uzs")=>investors.reduce((n,r)=>n+BigInt(r[k]),zero).toString();
+ const fund=(k:string)=>funds.rows.find(r=>r.beneficiary===k)?.cents??"0";
+ const tariffs=new Map<string,number>(((frozen.rows[0]?.investors??[]) as {id:string;bps:number}[]).map(i=>[i.id,i.bps]));
+ for(const i of investors)(i as Record<string,unknown>).investor_bps=tariffs.get(i.account_id)??null;
+ return reply({distribution:{frozen:!!frozen.rowCount,ehson_cents:fund("ehson"),buxgalteriya_cents:fund("buxgalteriya"),seller_cents:fund("seller"),investors_cents:fund("investor"),company_cents:fund("founder")},cost:cost?.toString()??null,fully_funded:cost!==null&&funded===cost,initial_mismatch:mismatch,investors,
+  totals:{invested_uzs:sum("invested_uzs"),initial_returned_uzs:sum("initial_returned_uzs"),monthly_principal_uzs:sum("monthly_principal_uzs"),profit_cents:sum("profit_cents"),outstanding_uzs:sum("outstanding_uzs")}});
  }catch{await c.query("ROLLBACK");return reply({error:"Investorlar jadvalini yuklab bo‘lmadi"},503);}finally{c.release();}
  }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}
 }

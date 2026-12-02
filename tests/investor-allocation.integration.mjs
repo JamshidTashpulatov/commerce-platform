@@ -58,6 +58,8 @@ test("a partial installment receipt credits only the investors who funded the so
     for(const [investor,amount] of [[a,"6000000"],[b,"4000000"],[c,"5000000"]]){
       assert.equal((await call("/api/admin/investors","POST",{accountId:investor.id,type:"contribution",amount,key:randomUUID()},admin)).status,201);
     }
+    // Tariff 100/0 for both, and no founders: an investor keeps their whole part of the 85%.
+    for(const investor of [a,b,c])assert.equal((await call("/api/admin/settings/profit","PUT",{accountId:investor.id,investorBps:10000},admin)).status,200);
     assert.equal((await call(path+"/funding","PUT",{allocations:[{accountId:a.id,amount:"6000000"},{accountId:b.id,amount:"4000000"}]},admin)).status,200);
     const revision=(await call(path,"GET",undefined,seller)).data.order.revision;
     assert.equal((await call(path+"/sale","POST",{revision},seller)).status,200);
@@ -71,7 +73,7 @@ test("a partial installment receipt credits only the investors who funded the so
     const summary=async investor=>(await call("/api/investor/summary","GET",undefined,investor)).data;
     const untouched=async()=>{
       const own=await summary(c);
-      assert.equal(own.received_profit_uzs,"0");assert.equal(own.returned_uzs,"0");assert.equal(own.allocated_uzs,"0");
+      assert.equal(own.received_profit_cents,"0");assert.equal(own.returned_uzs,"0");assert.equal(own.allocated_uzs,"0");
       assert.equal(own.available_uzs,"5000000");assert.deepEqual(own.allocations,[]);
       for(const table of ["investor_monthly_allocations","installment_receipt_funding_weights","investor_initial_returns"]){
         assert.equal((await pool.query("SELECT count(*)::int AS n FROM "+table+" WHERE store_id=$1 AND investor_account_id=$2",[storeId,c.id])).rows[0].n,0);
@@ -100,8 +102,8 @@ test("a partial installment receipt credits only the investors who funded the so
     assert.deepEqual(await allocations(receiptId),expected);
 
     const ownA=await summary(a);const ownB=await summary(b);
-    assert.equal(ownA.returned_uzs,"2035714");assert.equal(ownA.outstanding_uzs,"3964286");assert.equal(ownA.received_profit_uzs,"64286");
-    assert.equal(ownB.returned_uzs,"1357143");assert.equal(ownB.outstanding_uzs,"2642857");assert.equal(ownB.received_profit_uzs,"42857");
+    assert.equal(ownA.returned_uzs,"2035714");assert.equal(ownA.outstanding_uzs,"3964286");assert.equal(ownA.received_profit_cents,"5464293");
+    assert.equal(ownB.returned_uzs,"1357143");assert.equal(ownB.outstanding_uzs,"2642857");assert.equal(ownB.received_profit_cents,"3642862");
     assert.equal(ownA.available_uzs,"2035714");assert.equal(ownB.available_uzs,"1357143");
     await untouched();
 
@@ -116,8 +118,8 @@ test("a partial installment receipt credits only the investors who funded the so
       assert.equal((await call(schedulePath,"POST",{...partial,scheduleId:row.id,amount:row.amount_uzs,key:randomUUID()},seller)).status,201);
     }
     const settledA=await summary(a);const settledB=await summary(b);
-    assert.equal(settledA.outstanding_uzs,"0");assert.equal(settledA.returned_uzs,"6000000");assert.equal(settledA.received_profit_uzs,"540000");
-    assert.equal(settledB.outstanding_uzs,"0");assert.equal(settledB.returned_uzs,"4000000");assert.equal(settledB.received_profit_uzs,"360000");
+    assert.equal(settledA.outstanding_uzs,"0");assert.equal(settledA.returned_uzs,"6000000");assert.equal(settledA.received_profit_cents,"45900000");
+    assert.equal(settledB.outstanding_uzs,"0");assert.equal(settledB.returned_uzs,"4000000");assert.equal(settledB.received_profit_cents,"30600000");
     const totals=(await pool.query(`SELECT sum(principal_uzs)::text AS principal,sum(profit_uzs)::text AS profit
       FROM investor_monthly_allocations WHERE store_id=$1 AND order_id=$2`,[storeId,order.data.id])).rows[0];
     assert.equal(totals.principal,"7500000");assert.equal(totals.profit,"900000");
