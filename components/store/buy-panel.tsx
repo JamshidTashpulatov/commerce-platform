@@ -36,8 +36,9 @@ export function BuyPanel({product,checkout}:{product:StoreProductDetail;checkout
     const add=(u:string|null)=>{if(u&&!list.includes(u))list.push(u);};
     for(const g of groups)for(const v of g.values)if(skus.some(s=>s.options[g.name]===v.label))add(v.imageUrl);
     for(const s of skus)add(s.image);
+    for(const u of product.media)add(u);
     return list;
-  },[groups,skus]);
+  },[groups,skus,product.media]);
   const selectedIndex=Math.max(0,selected.image?gallery.indexOf(selected.image):0);
   const index=viewing!==null&&viewing<gallery.length?viewing:selectedIndex;
 
