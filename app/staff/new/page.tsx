@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { EmptyState, ErrorState, InlineError, LoadingBlock, Money, Notice, PageHeader, Section, SubmitButton, SummaryList, TextField, errorText } from "@/components/admin/kit";
+import { OrderCustomer, customersOffText } from "@/components/admin/order-customer";
 import { OrderFunding } from "@/components/admin/order-funding";
 import { OrderPayments } from "@/components/admin/order-payments";
 import { useOrderProgress } from "@/components/admin/order-progress";
@@ -171,6 +172,8 @@ function NewOrder() {
   const funded = (progress.funding?.allocations ?? []).reduce((n, a) => n + BigInt(a.amount_uzs), BigInt(0));
   const fundingDone = principal !== null && funded === principal;
   const item = detail?.items[0];
+  const buyer = progress.customer?.linked ?? null;
+  const customersOff = progress.customer?.enabled === false;
   const locked = detail ? detail.order.sale_status === "sold" || detail.order.request_status === "cancelled" : false;
 
   const steps: OrderStep[] = [
@@ -189,10 +192,20 @@ function NewOrder() {
       content: orderId ? <Notice>Buyurtma yaratilgan. Mahsulotni o‘zgartirish uchun yangi buyurtma oching.</Notice> : <ProductForm onCreated={id => router.replace("/staff/new?order=" + id)} />,
     },
     {
+      id: "buyer",
+      title: "Xaridor",
+      description: "Xaridorni telefon yoki ism bo‘yicha toping yoki yangisini yarating.",
+      // A switched-off module is said out loud at the step; it never blocks the rest of the order.
+      status: !orderId ? "blocked" : buyer || customersOff ? "done" : "current",
+      reason: "Avval mahsulotni tanlab, buyurtma yarating.",
+      summary: buyer ? `${buyer.name}, ${buyer.phone_masked}${buyer.has_passport ? ", pasport kiritilgan" : ", pasport kiritilmagan"}` : customersOff ? customersOffText : undefined,
+      content: orderId ? <OrderCustomer plain endpoint={endpoint} cancelled={detail?.order.request_status === "cancelled"} passportRequired={installment} onLinked={() => void refresh()} /> : null,
+    },
+    {
       id: "terms",
       title: "To‘lov turi va shartlari",
       description: "To‘liq to‘lov yoki nasiyani tanlang va tan narxini kiriting. Shundan keyin investorlarni belgilash ochiladi.",
-      status: !orderId ? "blocked" : terms ? "done" : "current",
+      status: !orderId ? "blocked" : terms ? "done" : buyer || customersOff ? "current" : "open",
       reason: "Avval mahsulotni tanlab, buyurtma yarating.",
       summary: terms ? (
         <>
@@ -225,7 +238,7 @@ function NewOrder() {
   return (
     <>
       <Back />
-      <PageHeader title="Yangi buyurtma" description="Mahsulot, to‘lov shartlari va investorlar shu yerda belgilanadi. Mijoz, to‘lov qabul qilish va sotuv buyurtma sahifasida davom etadi." />
+      <PageHeader title="Yangi buyurtma" description="Mahsulot, xaridor, to‘lov shartlari va investorlar shu yerda belgilanadi. To‘lov qabul qilish va sotuv buyurtma sahifasida davom etadi." />
       {orderId && loadError ? (
         <ErrorState message={loadError} onRetry={() => void refresh()} />
       ) : orderId && !progress.ready ? (

@@ -3,6 +3,7 @@ import Link from "next/link";
 import {notFound} from "next/navigation";
 import {cache} from "react";
 import {BuyPanel} from "../../../../components/store/buy-panel";
+import {ViewBeacon} from "../../../../components/store/view-beacon";
 import {CompareToggle} from "../../../../components/store/compare-toggle";
 import {pill,wrap} from "../../../../components/store/bits";
 import {getProduct} from "../../../../lib/server/storefront";
@@ -46,6 +47,7 @@ export default async function ProductPage({params}:{params:Promise<{id:string}>}
         <CompareToggle size="md" item={{id:product.id,name:product.name,category:product.category,image:product.image}}/>
       </div>
     </header>
+    <ViewBeacon productId={product.id}/>
     <BuyPanel product={product} checkout={{enabled:checkoutEnabled(),telegram:await telegramLoginState("/products/"+product.id)}}/>
     {(about.body||config.length>0)&&<section className="mt-20 max-w-[692px] border-t border-sf-line pt-12" aria-labelledby="about-title">
       <h2 id="about-title" className="mb-4 text-2xl leading-[1.17] font-semibold">Mahsulot haqida.</h2>

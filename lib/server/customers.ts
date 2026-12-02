@@ -2,7 +2,9 @@ import "server-only";
 import {customerKeys,unseal,fieldContext} from "./customer-crypto";
 export function customerConfig(){
  if(process.env.CUSTOMER_RECORDS_ENABLED!=="true")throw new Error("CUSTOMER_RECORDS_DISABLED");
- return customerKeys(process.env.CUSTOMER_DATA_KEY);
+ // During a key rotation CUSTOMER_DATA_KEY_NEXT is set: new data is sealed with it, and
+ // /api/maintenance/rekey moves the existing rows over. See docs/CUSTOMER-KEY-ROTATION.md.
+ return customerKeys(process.env.CUSTOMER_DATA_KEY_NEXT||process.env.CUSTOMER_DATA_KEY);
 }
 type CustomerRow={id:string;name_cipher:string;phone_cipher:string;has_passport:boolean};
 export function customerSummary(row:CustomerRow,store:string,key:Buffer){
