@@ -22,7 +22,6 @@ const csp = [
   "base-uri 'self'",
   "form-action 'self' https://oauth.telegram.org",
   "frame-ancestors 'self' https://web.telegram.org",
-  ...(dev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
 const securityHeaders = [
