@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftIcon, ArrowRightIcon, MinusIcon, PlusIcon } from "lucide-react";
-import { EmptyState, ErrorState, InlineError, LoadingBlock, Money, PageHeader, SubmitButton, SummaryList, TextField, errorText } from "@/components/admin/kit";
+import { BackLink, EmptyState, ErrorState, InlineError, LoadingBlock, Money, PageHeader, SubmitButton, SummaryList, TextField, errorText } from "@/components/admin/kit";
 import { Choice } from "@/components/admin/choice";
 import { OrderCustomer } from "@/components/admin/order-customer";
 import { OrderFunding } from "@/components/admin/order-funding";
@@ -17,14 +17,6 @@ import { staffFetch, type StaffItem, type StaffOrder, type StaffVariant } from "
 
 const isUuid = (value: string | null): value is string => !!value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
-function Back() {
-  return (
-    <Link href="/staff" className={buttonVariants({ variant: "ghost", className: "-ml-2.5 self-start" })}>
-      <ArrowLeftIcon data-icon="inline-start" />
-      Buyurtmalar
-    </Link>
-  );
-}
 
 /** Step 1: choose the product. Creating the order is what makes the buyer, terms and investor steps possible. */
 function ProductForm({ onCreated }: { onCreated: (id: string) => void }) {
@@ -310,8 +302,10 @@ function NewOrder() {
 
   return (
     <>
-      <Back />
-      <PageHeader title="Yangi buyurtma" />
+      <div className="flex flex-col gap-1">
+        <BackLink href="/staff">Buyurtmalar</BackLink>
+        <PageHeader title="Yangi buyurtma" />
+      </div>
       {orderId && loadError ? (
         <ErrorState message={loadError} onRetry={refresh} />
       ) : orderId && (!progress.ready || !detail) ? (

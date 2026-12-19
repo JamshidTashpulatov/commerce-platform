@@ -179,7 +179,7 @@ export function ProductList({ products, variants, truncated, enabled, busy, load
                       <TableCell className="text-right">
                         <Stock value={r.stock} />
                       </TableCell>
-                      <TableCell>{badge(r.p)}</TableCell>
+                      <TableCell>{r.p.published ? <span className="text-sm text-muted-foreground">Saytda</span> : badge(r.p)}</TableCell>
                       <TableCell className="hidden text-right text-muted-foreground tabular-nums lg:table-cell">{views?.[r.p.id] ?? 0}</TableCell>
                       <TableCell className="text-right">{actions(r)}</TableCell>
                     </TableRow>

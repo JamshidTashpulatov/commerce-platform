@@ -33,7 +33,7 @@ export const statusTones = {
   /** A required document or prerequisite: present or still needed. */
   requirement: { ready: "success", missing: "warning" },
   capitalReturn: { posted: "success", unposted: "warning" },
-  homeSlot: { auto: "info", chosen: "success" },
+  homeSlot: { auto: "neutral", chosen: "success" },
 } as const satisfies Record<string, Record<string, Tone>>;
 
 export type StatusDomain = keyof typeof statusTones;

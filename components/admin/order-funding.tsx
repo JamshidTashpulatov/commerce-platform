@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingBlock, Money, MoneyInput, Notice, RefreshButton, Section, Stat, StatGrid, SummaryList, TextField, errorText } from "./kit";
+import { ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Notice, RefreshButton, Section, SummaryList, errorText } from "./kit";
 import { InvestorAllocator } from "./investor-allocator";
 import { Button } from "@/components/ui/button";
 import { staffFetch } from "@/lib/staff-client";

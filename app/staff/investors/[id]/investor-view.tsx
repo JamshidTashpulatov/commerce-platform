@@ -1,14 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeftIcon } from "lucide-react";
 import { toast } from "sonner";
 import { CapitalCaveat } from "@/components/admin/capital-caveat";
 import { CapitalEntryDialog } from "@/components/admin/investor-capital-entry";
 import { InvestorReport } from "@/components/admin/investor-report";
-import { ConfirmDialog, DetailList, ErrorState, Figure, Figures, InlineError, LoadingBlock, Money, Section, StatusBadge, SubmitButton, TextField, errorText } from "@/components/admin/kit";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { BackLink, ConfirmDialog, DetailList, ErrorState, Figure, Figures, InlineError, LoadingBlock, Money, Section, StatusBadge, SubmitButton, TextField, errorText } from "@/components/admin/kit";
+import { Button } from "@/components/ui/button";
 import { staffFetch } from "@/lib/staff-client";
 import { toneFor } from "@/lib/ui/status-tone";
 import type { InvestorBalance } from "@/lib/server/finance-reports";
@@ -40,12 +38,7 @@ export function InvestorView({ id, initial }: { id: string; initial: InvestorsDa
   }, [initial, load]);
 
   const investor = data?.items.find(i => i.account_id === id) ?? null;
-  const back = (
-    <Link href="/staff/investors" className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2 self-start text-muted-foreground" })}>
-      <ArrowLeftIcon data-icon="inline-start" />
-      Investorlar
-    </Link>
-  );
+  const back = <BackLink href="/staff/investors">Investorlar</BackLink>;
   if (loading && !data)
     return (
       <>
@@ -66,9 +59,9 @@ export function InvestorView({ id, initial }: { id: string; initial: InvestorsDa
   const available = BigInt(investor.available);
   return (
     <>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
         {back}
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="flex items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="font-heading text-xl font-semibold tracking-tight text-balance">{investor.name}</h1>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">

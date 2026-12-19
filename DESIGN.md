@@ -24,6 +24,15 @@ Base: SortUI / shadcn components in `components/ui` (Base UI primitives, Tailwin
 - Spacing on the 4px scale: 4 inside a field group, 8 between sections, 16 inside a card.
 - Radius: controls `rounded-lg`, cards/alerts `rounded-xl`, badges `rounded-full`. Elevation: either a border or a shadow, never both.
 
+## Page frame (every staff screen)
+- `PageHeader` (kit): title, actions on the right while they fit, description below. One primary button per screen; `RefreshButton` is outline and shrinks to an icon on phones.
+- Record and multi-step pages start with `BackLink` (kit) directly above the title (ghost, muted, same offset everywhere).
+- `Section` titles are `text-base font-semibold`, same as order blocks and stepper steps.
+- Key numbers on any screen use `Figures` / `Figure` (the old `Stat` tiles are gone). Hints wrap, they never truncate.
+- `EmptyState` is a compact dashed box; it never stretches to fill the page.
+- Lists: search field first, then a `Segmented` status filter (scrolls sideways on a phone when it has many options).
+- Every status pill carries the dot (`StatusBadge` default). The normal, nothing-to-do state of a catalog row is quiet text, not a green badge.
+
 ## Loading
 - Client reads pass an `AbortSignal` (`staffFetch(url, "GET", undefined, signal)`) and abort on cleanup; independent reads run in `Promise.all`, never one after another.
 - First load shows a skeleton; later reloads keep the current content on screen (dimmed, `aria-busy`) so nothing jumps.
@@ -35,7 +44,6 @@ Base: SortUI / shadcn components in `components/ui` (Base UI primitives, Tailwin
 - **Report periods.** `PeriodPicker` (components/admin/period-picker.tsx): `Segmented` presets Bu oy / O‘tgan oy / Bu yil applied on tap, "Boshqa" reveals the two date fields.
 - **Money actions in a dialog with a review step.** `CapitalEntryDialog`: step 1 investor (`Choice`), operation (`Segmented`), amount; step 2 `SummaryList` with the single primary "Qaydni saqlash". One primary button per screen (e.g. "Kapital qaydi"); "Investor qo‘shish" is outline.
 - **Server-first data.** Finance pages are server components that read through `lib/server/finance-reports.ts` (`adminRead(fn)` checks owner/admin, returns null on failure) and hand the first data to a client view; the same functions back the API routes, so contracts stay identical. Later reloads go through the API with `AbortController`; independent reads use `Promise.allSettled` so one failure keeps the other on screen.
-- **Status badges** in lists use `dot` (`<StatusBadge dot tone={toneFor(...)}>`) for a quieter pill.
 - **Shell.** Sidebar groups Savdo / Katalog va ombor / Moliya; Sozlamalar sits in the footer above the account menu. Header shows a breadcrumb (`Investorlar › Investor`) on record pages.
 
 ## Catalog and stock (PR redesign/catalog)
