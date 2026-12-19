@@ -11,6 +11,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { staffFetch } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
 
 export type ReceiptReview = { id: string; order_id: string; reason: string; amount_uzs: string; opened_at?: string; resolved_at: string | null; resolution: string | null };
 
@@ -51,7 +52,7 @@ export function ReviewList({ reviews, showOrder, onResolved }: { reviews: Receip
           <li key={r.id} className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
             <div className="flex min-w-0 flex-col gap-1 text-sm">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone={r.resolved_at ? "success" : "warning"}>{r.resolved_at ? "Yopilgan" : "Ochiq"}</StatusBadge>
+                <StatusBadge tone={toneFor("review", r.resolved_at ? "resolved" : "open")}>{r.resolved_at ? "Yopilgan" : "Ochiq"}</StatusBadge>
                 <Money value={r.amount_uzs} className="font-medium" />
                 {showOrder && (
                   <Link href={"/staff/orders/" + r.order_id} className="font-mono underline underline-offset-4">

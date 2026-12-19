@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { buttonVariants } from "@/components/ui/button";
 import { staffFetch } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
 
 type Investor = { account_id: string; name: string; contributed: string; withdrawn: string; distributed: string; allocated: string; returned: string; outstanding: string; available: string; phone_masked: string | null; sign_in: "linked" | "pending" | "none"; by_phone: boolean };
 
@@ -116,7 +117,7 @@ export default function InvestorPage() {
           <div>
             <dt className="text-muted-foreground">Holat</dt>
             <dd>
-              <StatusBadge tone={investor.sign_in === "linked" ? "success" : investor.sign_in === "pending" ? "warning" : "neutral"}>{investor.sign_in === "linked" ? "Telegram ulangan" : investor.sign_in === "pending" ? "Tasdiq kutilmoqda" : "Ulanmagan"}</StatusBadge>
+              <StatusBadge tone={toneFor("signIn", investor.sign_in)}>{investor.sign_in === "linked" ? "Telegram ulangan" : investor.sign_in === "pending" ? "Tasdiq kutilmoqda" : "Ulanmagan"}</StatusBadge>
             </dd>
           </div>
         </dl>

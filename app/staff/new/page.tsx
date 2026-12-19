@@ -13,8 +13,8 @@ import { OrderSteps, type OrderStep } from "@/components/admin/order-steps";
 import { buttonVariants } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { staffFetch, type StaffItem, type StaffOrder, type StaffVariant } from "@/lib/staff-client";
+import { Choice } from "@/components/admin/choice";
 
 const isUuid = (value: string | null): value is string => !!value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
@@ -83,26 +83,20 @@ function ProductForm({ onCreated }: { onCreated: (id: string) => void }) {
       <FieldGroup>
         <TextField label="Mahsulot va konfiguratsiya">
           {fieldId => (
-            <NativeSelect
+            <Choice
               id={fieldId}
               name="variantId"
-              className="w-full"
               required
               value={id}
               disabled={busy}
-              onChange={e => {
-                setId(e.target.value);
+              placeholder="Mahsulot tanlang"
+              onValueChange={v => {
+                setId(v);
                 setQuantity(1);
                 key.current = "";
               }}
-            >
-              <NativeSelectOption value="">Mahsulot tanlang</NativeSelectOption>
-              {variants.map(v => (
-                <NativeSelectOption key={v.id} value={v.id} disabled={!v.quantity}>
-                  {v.name} · {v.storage_label ?? "—"} · {v.color} · {v.quantity} dona
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              options={variants.map(v => ({ value: v.id, label: `${v.name} · ${v.storage_label ?? "—"} · ${v.color} · ${v.quantity} dona`, disabled: !v.quantity }))}
+            />
           )}
         </TextField>
         <TextField label="Miqdor" description={selected ? `Omborda ${selected.quantity} dona bor.` : undefined} error={selected && !quantityOk ? `1 dan ${max} gacha kiriting.` : undefined}>

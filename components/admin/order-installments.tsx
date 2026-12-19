@@ -11,17 +11,17 @@ import { RecordBadge } from "./status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { buildSchedule } from "@/lib/installment-schedule";
 import { remainingBalance, spreadPayment, type SpreadPart } from "@/lib/installment-spread";
 import { staffFetch } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
+import { Choice } from "./choice";
 
 type Row = { id: string; sequence_no: number; due_date: string; amount_uzs: string; paid_uzs: string; state: string };
 type MonthlyReceipt = { id: string; payment_key: string | null; sequence_no: number; amount_uzs: string; received_on: string; method: string; principal_uzs: string | null; profit_uzs: string | null; reversed: boolean };
 type Data = { can_review: boolean; terms: { agreed_total_uzs: string; initial_due_uzs: string; payment_type: string; term_months: number | null } | null; initial_received_uzs: string; has_passport: boolean; customers_enabled?: boolean; contract: { id: string; status: string } | null; schedule: Row[]; receipts: MonthlyReceipt[] };
-const stateTone = { paid: "success", overdue: "danger", pending: "neutral" } as const;
 const stateLabels: Record<string, string> = { paid: "To‘langan", overdue: "Kechikkan", pending: "Kutilmoqda" };
 
 export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0, plain, only, target, onDone, onBuyerChanged }: { onBuyerChanged?: () => void; plain?: boolean; version?: number; endpoint: string; cancelled: boolean; onChanged: () => void; only?: "pay" | "correct"; target?: string; onDone?: () => void }) {
@@ -183,23 +183,17 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
                     </TextField>
                     <TextField label="Usul">
                       {id => (
-                        <NativeSelect
+                        <Choice
                           id={id}
                           name="method"
-                          className="w-full"
                           value={method}
                           disabled={busy}
-                          onChange={e => {
-                            setMethod(e.target.value);
+                          onValueChange={v => {
+                            setMethod(v);
                             key.current = "";
                           }}
-                        >
-                          {Object.entries(paymentMethods).map(([k, v]) => (
-                            <NativeSelectOption key={k} value={k}>
-                              {v}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
+                          options={Object.entries(paymentMethods).map(([k, v]) => ({ value: k, label: v }))}
+                        />
                       )}
                     </TextField>
                   </div>
@@ -264,7 +258,7 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
             <ul className="flex flex-col gap-1.5 text-sm">
               <li className="flex flex-col gap-2">
                 <span className="flex items-center gap-2">
-                  <StatusBadge tone={data.has_passport ? "success" : "warning"}>{data.has_passport ? "Tayyor" : "Kerak"}</StatusBadge>
+                  <StatusBadge tone={toneFor("requirement", data.has_passport ? "ready" : "missing")}>{data.has_passport ? "Tayyor" : "Kerak"}</StatusBadge>
                   {data.has_passport ? "Pasportli xaridor biriktirilgan." : data.customers_enabled === false ? customersOffText : "Pasportli xaridor kerak. Shu yerda biriktiring yoki pasportini qo‘shing."}
                 </span>
                 {/* The buyer or the passport can be added right here, so the schedule is never a dead end. */}
@@ -275,7 +269,7 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
                 )}
               </li>
               <li className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone={initialPaid ? "success" : "warning"}>{initialPaid ? "Tayyor" : "Kerak"}</StatusBadge>
+                <StatusBadge tone={toneFor("requirement", initialPaid ? "ready" : "missing")}>{initialPaid ? "Tayyor" : "Kerak"}</StatusBadge>
                 {t.initial_due_uzs === "0" ? (
                   <span>Boshlang‘ich to‘lovsiz nasiya: butun summa oylik to‘lovlarga bo‘linadi.</span>
                 ) : (
@@ -329,7 +323,7 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
         ) : (
           <>
             <div>
-              <StatusBadge tone={data.contract.status === "settled" ? "success" : "info"}>{data.contract.status === "settled" ? "Yakunlangan" : "Faol jadval"}</StatusBadge>
+              <StatusBadge tone={toneFor("contract", data.contract.status)}>{data.contract.status === "settled" ? "Yakunlangan" : "Faol jadval"}</StatusBadge>
             </div>
             <InlineError message={error} />
             <TableFrame>
@@ -356,7 +350,7 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
                         <Money value={BigInt(r.amount_uzs) - BigInt(r.paid_uzs)} />
                       </TableCell>
                       <TableCell>
-                        <StatusBadge tone={stateTone[r.state as keyof typeof stateTone] ?? "neutral"}>{stateLabels[r.state] ?? r.state}</StatusBadge>
+                        <StatusBadge tone={toneFor("installment", r.state)}>{stateLabels[r.state] ?? r.state}</StatusBadge>
                       </TableCell>
                       <TableCell className="text-right">
                         {r.state !== "paid" && data.contract?.status === "active" && !cancelled && (

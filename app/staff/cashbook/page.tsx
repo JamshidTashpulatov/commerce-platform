@@ -159,7 +159,7 @@ export default function Cashbook() {
                         <TableCell>{formatDay(r.movement_date)}</TableCell>
                         <TableCell>{labels[r.kind] ?? r.kind}</TableCell>
                         <TableCell className="text-right">
-                          <Money value={r.amount_uzs} className={r.amount_uzs.startsWith("-") ? "text-destructive" : undefined} />
+                          <Money value={r.amount_uzs} className={r.amount_uzs.startsWith("-") ? "text-danger-foreground" : undefined} />
                         </TableCell>
                       </TableRow>
                     ))}

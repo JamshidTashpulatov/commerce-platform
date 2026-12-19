@@ -7,7 +7,6 @@ import { ConfirmDialog, InlineError, Money, MoneyInput, Notice, TextField, error
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +15,7 @@ import type { OptionGroup, OptionSelection } from "@/lib/catalog-options";
 import { staffFetch } from "@/lib/staff-client";
 import { modelFamily } from "@/lib/storefront";
 import { cn } from "@/lib/utils";
+import { Choice } from "./choice";
 
 export type CatalogProduct = { id: string; name: string; category: string; model: string | null; description: string; image_url: string | null; media?: string[]; published: boolean; revision: number; option_groups: OptionGroup[] };
 export type CatalogVariant = { id: string; product_id: string; sku: string; color: string; storage_label: string | null; price_uzs: string; quantity: number; active: boolean; revision: number; option_values: OptionSelection; image_url: string | null };
@@ -270,13 +270,7 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
             added
               .filter(g => g.values.length > 0)
               .map(g => (
-                <NativeSelect key={g.key} aria-label={`${v.sku}: ${g.name.trim() || "yangi xususiyat"}`} className="mt-1 w-full max-w-48" disabled={locked} value={draft.assign[v.id]?.[g.key] ?? g.values[0].key} onChange={e => set({ assign: { ...draft.assign, [v.id]: { ...draft.assign[v.id], [g.key]: e.target.value } } })}>
-                  {g.values.map(val => (
-                    <NativeSelectOption key={val.key} value={val.key}>
-                      {(g.name.trim() || "Yangi xususiyat") + ": " + (val.label.trim() || "nomsiz")}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                <Choice key={g.key} aria-label={`${v.sku}: ${g.name.trim() || "yangi xususiyat"}`} className="mt-1 max-w-48" disabled={locked} value={draft.assign[v.id]?.[g.key] ?? g.values[0].key} onValueChange={val => set({ assign: { ...draft.assign, [v.id]: { ...draft.assign[v.id], [g.key]: val } } })} options={g.values.map(val => ({ value: val.key, label: (g.name.trim() || "Yangi xususiyat") + ": " + (val.label.trim() || "nomsiz") }))} />
               ))}
         </div>
         <div className="w-28">
@@ -443,9 +437,9 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
                       <button type="button" disabled={locked} aria-pressed={openValue === v.key} title="Nomini yoki rasmini o‘zgartirish" onClick={() => setOpenValue(openValue === v.key ? "" : v.key)}>
                         {v.label.trim() || "nomsiz"}
                       </button>
-                      <button type="button" className="flex size-8 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={`${v.label || "Qiymat"}ni olib tashlash`} disabled={locked || g.values.length <= 1} onClick={() => patchGroup(g.key, { values: g.values.filter(x => x.key !== v.key) })}>
+                      <Button type="button" variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground" aria-label={`${v.label || "Qiymat"}ni olib tashlash`} disabled={locked || g.values.length <= 1} onClick={() => patchGroup(g.key, { values: g.values.filter(x => x.key !== v.key) })}>
                         <XIcon className="size-3.5" />
-                      </button>
+                      </Button>
                     </li>
                   ))}
                   <li className="min-w-40 flex-1">
@@ -491,7 +485,7 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
               {groups.length ? "Yana xususiyat qo‘shish" : "Rang yoki xotira kabi xususiyat qo‘shish"}
             </Button>
             {added.length > 0 && variants.length > 0 && groupsValid && <Notice>Mavjud variantlar yangi xususiyatning birinchi qiymatini oladi. Boshqasi kerak bo‘lsa, variant qatorida tanlang.</Notice>}
-            {table.tooMany && <Notice>Kombinatsiyalar {MAX_ROWS} tadan oshdi. Qiymatlarni kamaytiring.</Notice>}
+            {table.tooMany && <Notice tone="warning">Kombinatsiyalar {MAX_ROWS} tadan oshdi. Qiymatlarni kamaytiring.</Notice>}
 
             {lines.length > 0 && !single && (
               <>
@@ -571,14 +565,7 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
                         {groups
                           .filter(g => !g.values.some(val => val.label.trim() === p?.selection[g.name.trim()]))
                           .map(g => (
-                            <NativeSelect key={g.key} aria-label={`${v.sku}: ${g.name.trim()}`} className="w-40" disabled={locked} value={draft.assign[v.id]?.[g.key] ?? ""} onChange={e => set({ assign: { ...draft.assign, [v.id]: { ...draft.assign[v.id], [g.key]: e.target.value } } })}>
-                              <NativeSelectOption value="">{g.name.trim()}: tanlang</NativeSelectOption>
-                              {g.values.map(val => (
-                                <NativeSelectOption key={val.key} value={val.key}>
-                                  {val.label.trim()}
-                                </NativeSelectOption>
-                              ))}
-                            </NativeSelect>
+                            <Choice key={g.key} aria-label={`${v.sku}: ${g.name.trim()}`} className="w-40" disabled={locked} value={draft.assign[v.id]?.[g.key] ?? ""} placeholder={`${g.name.trim()}: tanlang`} onValueChange={val => set({ assign: { ...draft.assign, [v.id]: { ...draft.assign[v.id], [g.key]: val } } })} options={g.values.map(val => ({ value: val.key, label: val.label.trim() }))} />
                           ))}
                         <Switch aria-label={`${v.sku}: faol`} checked={draft.rows[v.id]?.active ?? v.active} disabled={locked} onCheckedChange={checked => setRow([v.id], { active: !!checked })} />
                       </li>
@@ -593,20 +580,10 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-16">
           <Card title="Holat">
-            <NativeSelect aria-label="Holat" className="w-full" value={draft.published ? "published" : "draft"} disabled={locked} onChange={e => set({ published: e.target.value === "published" })}>
-              <NativeSelectOption value="draft">Qoralama</NativeSelectOption>
-              <NativeSelectOption value="published">E’lon qilingan</NativeSelectOption>
-            </NativeSelect>
+            <Choice aria-label="Holat" value={draft.published ? "published" : "draft"} disabled={locked} onValueChange={v => set({ published: v === "published" })} options={[{ value: "draft", label: "Qoralama" }, { value: "published", label: "E’lon qilingan" }]} />
           </Card>
           <Card title="Turkum">
-            <NativeSelect aria-label="Turkum" className="w-full" value={draft.category} disabled={locked} onChange={e => set({ category: e.target.value })}>
-              <NativeSelectOption value="">Tanlang</NativeSelectOption>
-              {allCategories.map(c => (
-                <NativeSelectOption key={c} value={c}>
-                  {c}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Choice aria-label="Turkum" value={draft.category} disabled={locked} onValueChange={v => set({ category: v })} options={allCategories.map(c => ({ value: c, label: c }))} />
             <div className="flex gap-2">
               <Input
                 aria-label="Yangi turkum"

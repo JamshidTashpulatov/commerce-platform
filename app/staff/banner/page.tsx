@@ -8,9 +8,9 @@ import { CatalogImageUpload } from "@/components/admin/catalog-image-upload";
 import { ErrorState, InlineError, LoadingBlock, Notice, PageHeader, RefreshButton, Section, SubmitButton, TextField, errorText, formatStamp } from "@/components/admin/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { staffFetch } from "@/lib/staff-client";
+import { Choice } from "@/components/admin/choice";
 
 type Form = { eyebrow: string; title: string; subtitle: string; imageUrl: string; videoUrl: string; primaryLabel: string; primaryHref: string; secondaryLabel: string; secondaryHref: string; published: boolean };
 type Saved = Omit<Form, "imageUrl" | "videoUrl"> & { imageUrl: string | null; videoUrl: string | null; revision: number; updatedAt: string };
@@ -120,10 +120,7 @@ export default function BannerAdmin() {
         <Section title="E’lon">
           <TextField label="Holati" description="E’lon qilingan banner darhol bosh sahifada ko‘rinadi.">
             {id => (
-              <NativeSelect id={id} name="published" className="w-full sm:w-64" disabled={locked} value={form.published ? "published" : "draft"} onChange={e => set("published", e.target.value === "published")}>
-                <NativeSelectOption value="draft">Qoralama</NativeSelectOption>
-                <NativeSelectOption value="published">E’lon qilingan</NativeSelectOption>
-              </NativeSelect>
+              <Choice id={id} name="published" className="sm:w-64" disabled={locked} value={form.published ? "published" : "draft"} onValueChange={v => set("published", v === "published")} options={[{ value: "draft", label: "Qoralama" }, { value: "published", label: "E’lon qilingan" }]} />
             )}
           </TextField>
         </Section>

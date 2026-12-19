@@ -8,10 +8,10 @@ import { ReceiptCorrectionDialog } from "./receipt-correction";
 import { RecordBadge } from "./status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { minimumInitial, priceInstallment, type PricingPolicy } from "@/lib/installment-pricing";
 import { staffFetch } from "@/lib/staff-client";
+import { Choice } from "./choice";
 
 type Terms = { agreed_total_uzs: string; payment_type: "cash" | "installment"; initial_due_uzs: string; cost_uzs: string | null; financed_principal_uzs: string | null; markup_uzs: string | null; term_months: number | null; minimum_initial_bps: number | null; monthly_markup_bps: number | null };
 type Receipt = { id: string; amount_uzs: string; kind: "cash" | "initial"; method: string; received_on: string; reversed: boolean };
@@ -155,10 +155,7 @@ export function OrderPayments({ endpoint, cancelled, onChanged, plain, part, tar
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <TextField label="To‘lov turi">
                 {id => (
-                  <NativeSelect id={id} name="type" className="w-full" value={type} disabled={!editable} onChange={e => setType(e.target.value as "cash" | "installment")}>
-                    <NativeSelectOption value="cash">To‘liq to‘lov</NativeSelectOption>
-                    <NativeSelectOption value="installment">Nasiya</NativeSelectOption>
-                  </NativeSelect>
+                  <Choice id={id} name="type" value={type} disabled={!editable} onValueChange={v => setType(v as "cash" | "installment")} options={[{ value: "cash", label: "To‘liq to‘lov" }, { value: "installment", label: "Nasiya" }]} />
                 )}
               </TextField>
               {type === "cash" && (
@@ -271,23 +268,17 @@ export function OrderPayments({ endpoint, cancelled, onChanged, plain, part, tar
                     </TextField>
                     <TextField label="To‘lov usuli">
                       {id => (
-                        <NativeSelect
+                        <Choice
                           id={id}
                           name="method"
-                          className="w-full"
                           value={method}
                           disabled={busy}
-                          onChange={e => {
-                            setMethod(e.target.value);
+                          onValueChange={v => {
+                            setMethod(v);
                             key.current = "";
                           }}
-                        >
-                          {Object.entries(paymentMethods).map(([k, v]) => (
-                            <NativeSelectOption key={k} value={k}>
-                              {v}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
+                          options={Object.entries(paymentMethods).map(([k, v]) => ({ value: k, label: v }))}
+                        />
                       )}
                     </TextField>
                   </div>
