@@ -1,6 +1,10 @@
 "use client";
+
 import { useState } from "react";
-import { staffFetch } from "../lib/staff-client";
+import { LogOutIcon } from "lucide-react";
+import { InlineError } from "@/components/admin/kit";
+import { Button } from "@/components/ui/button";
+import { staffFetch } from "@/lib/staff-client";
 
 export function LogoutButton() {
   const [busy, setBusy] = useState(false);
@@ -16,6 +20,13 @@ export function LogoutButton() {
       setBusy(false);
     }
   }
-  return <><button className="secondary" disabled={busy} onClick={logout}>Hisobdan chiqish</button>
-    {error && <p role="alert">{error}</p>}</>;
+  return (
+    <div className="flex flex-col gap-2 border-t pt-4">
+      <Button type="button" variant="ghost" className="self-start text-muted-foreground" disabled={busy} onClick={() => void logout()}>
+        <LogOutIcon data-icon="inline-start" />
+        Hisobdan chiqish
+      </Button>
+      <InlineError message={error} />
+    </div>
+  );
 }
