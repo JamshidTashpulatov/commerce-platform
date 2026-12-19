@@ -71,8 +71,10 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:3100/ >/dev/null
-          # Every integration file runs, one at a time (they share the test store).
+          # Every integration file runs, one at a time: they share one store,
+          # which staff-api creates on an empty database, so it goes first.
+          node --test tests/staff-api.integration.mjs
           for file in tests/*.integration.mjs; do
-            node --test "$file"
+            [ "$file" = tests/staff-api.integration.mjs ] || node --test "$file"
           done
           node --test tests/workspace.browser.mjs
