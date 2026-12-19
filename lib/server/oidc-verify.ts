@@ -4,7 +4,7 @@
 // so it can be unit tested without the network or a database.
 import {createHash,createPublicKey,timingSafeEqual,verify,type JsonWebKey} from "node:crypto";
 
-export const TELEGRAM_ISSUER="https://oauth.telegram.org";
+const TELEGRAM_ISSUER="https://oauth.telegram.org";
 export type Jwk=JsonWebKey&{kid?:string;alg?:string;use?:string};
 export type TelegramClaims={telegramUserId:string;name:string|null;phone:string|null;expiresAt:Date;tokenHash:string};
 

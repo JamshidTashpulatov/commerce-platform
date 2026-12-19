@@ -5,10 +5,10 @@ import {approvedImageUrl} from "./catalog-media";
 export type Banner={eyebrow:string;title:string;subtitle:string;imageUrl:string|null;videoUrl:string|null;
   primaryLabel:string;primaryHref:string;secondaryLabel:string;secondaryHref:string;published:boolean};
 export const bannerVideoId=(value:string)=>/^\/api\/banner\/video\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(value)?.[1]??null;
-export const BANNER_LIMITS={eyebrow:40,title:80,subtitle:200,label:30,href:300} as const;
+const BANNER_LIMITS={eyebrow:40,title:80,subtitle:200,label:30,href:300} as const;
 
 /** A link a banner button may point to: a path on this site, or an https address. */
-export function validBannerHref(value:string):boolean{
+function validBannerHref(value:string):boolean{
   if(!value||value.length>BANNER_LIMITS.href||/\s/.test(value))return false;
   if(value.startsWith("/"))return !value.startsWith("//")&&!value.startsWith("/\\");
   try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password;}catch{return false;}

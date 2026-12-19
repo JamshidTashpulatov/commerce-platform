@@ -4,7 +4,6 @@ import { BRAND_MARK_D, BRAND_MARK_ROTATIONS, BRAND_MARK_VIEWBOX } from "./brand-
 import { brandName } from "./brand";
 import { TITLE_TEMPLATE } from "./storefront";
 
-export { brandName };
 export const ogSize = { width: 1200, height: 630 };
 
 /**

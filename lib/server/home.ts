@@ -10,9 +10,9 @@ export const FEATURED_SLOTS=4;
 /** Popular means most product-page views in this many days. */
 export const POPULAR_WINDOW_DAYS=30;
 /** Below this many views in the window the ranking is too thin, so the shelf uses the fallback order. */
-export const POPULAR_MIN_VIEWS=30;
+const POPULAR_MIN_VIEWS=30;
 /** Raw view rows are kept for the window plus a week, then pruned. */
-export const VIEW_RETENTION_DAYS=POPULAR_WINDOW_DAYS+7;
+const VIEW_RETENTION_DAYS=POPULAR_WINDOW_DAYS+7;
 // Integration tests read the ranking right after recording views, so they skip the cache.
 const RANKING_TTL_MS=process.env.COMMERCE_TEST_MODE==="1"?0:5*60*1000;
 const SHELF_SIZE=12;
@@ -44,7 +44,7 @@ export function autoChoice(products:StoreProduct[]):StoreProduct[]{
  * product no longer published) filled from the automatic choice, so no slot is ever empty.
  * `exclude` keeps a product shown elsewhere above (the hero) out of the automatic fill.
  */
-export function resolveTiles(products:StoreProduct[],chosen:string[],exclude:Set<string>=new Set()){
+function resolveTiles(products:StoreProduct[],chosen:string[],exclude:Set<string>=new Set()){
   const byId=new Map(products.map(p=>[p.id,p]));
   const tiles:Tile[]=[];const missing:string[]=[];
   for(const id of chosen){const p=byId.get(id);if(p&&!tiles.some(t=>t.product.id===id))tiles.push({product:p,source:"chosen"});else if(!p)missing.push(id);}

@@ -9,7 +9,7 @@ import {parseLines,quoteLines,type QuotedLine} from "./cart";
 export const checkoutEnabled=()=>process.env.WEBSITE_CHECKOUT_ENABLED==="true"&&process.env.CUSTOMER_RECORDS_ENABLED==="true";
 
 // Limits for the unauthenticated form, per rolling hour.
-export const LIMITS={ip:10,phone:5};
+const LIMITS={ip:10,phone:5};
 const REF_ALPHABET="0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 export type CheckoutInput={requestKey:string;channel:"cart"|"one_click";lines:{variantId:string;quantity:number;expectedPrice:string|null}[];
