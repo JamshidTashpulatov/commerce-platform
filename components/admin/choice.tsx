@@ -144,3 +144,28 @@ export function Choice({ id, name, value, onValueChange, options, placeholder = 
     </Combobox>
   );
 }
+
+/**
+ * Two to four short options, all visible at once (payment type, payment method). Native radios under
+ * the hood, so arrows, Tab and forms work as usual; looks like a segmented control. Use `Choice` for
+ * anything longer.
+ */
+export function Segmented({ name, value, onValueChange, options, disabled, className, "aria-label": ariaLabel, "aria-labelledby": labelledBy }: { name: string; value: string; onValueChange: (value: string) => void; options: { value: string; label: string }[]; disabled?: boolean; className?: string; "aria-label"?: string; "aria-labelledby"?: string }) {
+  return (
+    <div role="radiogroup" aria-label={ariaLabel} aria-labelledby={labelledBy} aria-disabled={disabled || undefined} className={cn("inline-flex w-full min-w-0 rounded-lg bg-fill-2 p-0.5", disabled && "opacity-60", className)}>
+      {options.map(o => (
+        <label
+          key={o.value}
+          className={cn(
+            "relative flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-md px-3 text-xs font-medium whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow] duration-150 ease-out has-focus-visible:ring-2 has-focus-visible:ring-ring/40 hover:text-foreground",
+            value === o.value && "bg-background text-foreground shadow-sm",
+            disabled && "cursor-not-allowed hover:text-muted-foreground"
+          )}
+        >
+          <input type="radio" name={name} value={o.value} checked={value === o.value} disabled={disabled} onChange={() => onValueChange(o.value)} className="sr-only" />
+          <span className="truncate">{o.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}

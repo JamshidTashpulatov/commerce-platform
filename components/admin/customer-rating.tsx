@@ -5,6 +5,7 @@ import { CheckIcon, ClockIcon, XIcon } from "lucide-react";
 import { Money, Notice, StatusBadge, formatDay } from "./kit";
 import type { CustomerRating } from "@/lib/customer-rating";
 import { staffFetch } from "@/lib/staff-client";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { toneFor } from "@/lib/ui/status-tone";
 
@@ -49,7 +50,7 @@ export function RatingDetails({ rating, warn }: { rating: CustomerRating; warn?:
         {rating.score !== null && <span className="font-medium tabular-nums">{rating.score} ball</span>}
         <RecentMarks rating={rating} />
       </div>
-      <p className="text-muted-foreground">{rating.reason}</p>
+      {rating.reason !== "Yangi mijoz, tarix yo‘q." && <p className="text-muted-foreground">{rating.reason}</p>}
       {rating.contracts > 0 && (
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
           <div>
@@ -79,23 +80,33 @@ export function RatingDetails({ rating, warn }: { rating: CustomerRating; warn?:
   );
 }
 
-/** Loads and shows one customer's rating. Shows nothing if it cannot be loaded: the rating is only a hint. */
-export function CustomerRatingCard({ customerId, warn }: { customerId: string; warn?: boolean }) {
-  const [rating, setRating] = useState<CustomerRating | null>(null);
+/**
+ * Loads and shows one customer's rating. A quiet placeholder holds the space while it loads, so the
+ * page does not jump; shows nothing if it cannot be loaded: the rating is only a hint.
+ * `bare`: no frame of its own, for use inside a card that already has one.
+ */
+export function CustomerRatingCard({ customerId, warn, bare }: { customerId: string; warn?: boolean; bare?: boolean }) {
+  const [state, setState] = useState<{ id: string; rating: CustomerRating | null; failed: boolean } | null>(null);
   useEffect(() => {
-    let live = true;
-    setRating(null);
-    staffFetch<{ customer: RatedCustomer }>("/api/admin/customers/ratings?id=" + encodeURIComponent(customerId))
-      .then(d => live && setRating(d.customer.rating))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
+    const controller = new AbortController();
+    staffFetch<{ customer: RatedCustomer }>("/api/admin/customers/ratings?id=" + encodeURIComponent(customerId), "GET", undefined, controller.signal)
+      .then(d => setState({ id: customerId, rating: d.customer.rating, failed: false }))
+      .catch(() => !controller.signal.aborted && setState({ id: customerId, rating: null, failed: true }));
+    return () => controller.abort();
   }, [customerId]);
-  if (!rating) return null;
+  const current = state?.id === customerId ? state : null;
+  if (current?.failed) return null;
+  const frame = bare ? "" : "rounded-lg border p-3";
+  if (!current?.rating)
+    return (
+      <div role="status" aria-label="Reyting yuklanmoqda" className={cn("flex flex-col gap-2", frame)}>
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-4 w-full max-w-sm" />
+      </div>
+    );
   return (
-    <div className="rounded-lg border p-3">
-      <RatingDetails rating={rating} warn={warn} />
+    <div className={frame || undefined}>
+      <RatingDetails rating={current.rating} warn={warn} />
     </div>
   );
 }

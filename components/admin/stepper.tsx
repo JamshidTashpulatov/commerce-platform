@@ -82,13 +82,17 @@ export function useStepper({ steps, onFinish, initial = 0 }: { steps: StepDef[];
   return { index, count, step, isFirst: index === 0, isLast: index === count - 1, busy, error, next, back, goTo };
 }
 
-/** Progress header: "2 / 4" with the step title, plus a segmented bar. Finished segments are buttons back. */
-export function StepperProgress({ steps, state, className }: { steps: StepDef[]; state: StepperState; className?: string }) {
+/**
+ * Progress header: "2 / 4" with the step title, plus a segmented bar. Finished segments are buttons back.
+ * `isDone`: for flows whose steps finish on the server (each step saves itself), say which are done
+ * instead of "everything before the current one"; done steps after the current one stay reachable.
+ */
+export function StepperProgress({ steps, state, className, isDone }: { steps: StepDef[]; state: StepperState; className?: string; isDone?: (index: number) => boolean }) {
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <ol className="flex gap-1.5" aria-label="Bosqichlar">
         {steps.map((s, i) => {
-          const done = i < state.index;
+          const done = isDone ? i !== state.index && isDone(i) : i < state.index;
           const current = i === state.index;
           const label = `${i + 1}. ${s.title}${done ? " (bajarildi)" : current ? " (hozirgi)" : ""}`;
           return (

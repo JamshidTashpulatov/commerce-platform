@@ -17,10 +17,12 @@ import { useOrderProgress } from "@/components/admin/order-progress";
 import { OrderReviews } from "@/components/admin/order-reviews";
 import { OrderWebsite } from "@/components/admin/order-website";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { deliveryLabels, sourceLabels, staffFetch, type StaffItem, type StaffOrder } from "@/lib/staff-client";
+import { orderState } from "@/components/admin/order-status";
 import { toneFor } from "@/lib/ui/status-tone";
 
 type Detail = { order: StaffOrder; items: StaffItem[] };
@@ -65,25 +67,36 @@ export default function StaffOrderDetails() {
   const pending = useRef(false);
   const endpoint = "/api/admin/orders/" + encodeURIComponent(id);
 
-  const refresh = useCallback(async () => {
-    setLoadError("");
-    try {
-      const data = await staffFetch<Detail>(endpoint);
-      setDetail(data);
-      setVersion(v => v + 1);
-    } catch (e) {
-      setDetail(null);
-      setLoadError(errorText(e, "Buyurtmani yuklab bo‘lmadi"));
-    } finally {
-      setLoading(false);
-    }
-  }, [endpoint]);
+  const loadDetail = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoadError("");
+      try {
+        const data = await staffFetch<Detail>(endpoint, "GET", undefined, signal);
+        if (!signal?.aborted) setDetail(data);
+      } catch (e) {
+        if (signal?.aborted) return;
+        setDetail(null);
+        setLoadError(errorText(e, "Buyurtmani yuklab bo‘lmadi"));
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [endpoint]
+  );
+  // First paint: the order and its progress load side by side (the progress hook starts on its own).
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
-    void refresh();
-  }, [refresh]);
+    void loadDetail(controller.signal);
+    return () => controller.abort();
+  }, [loadDetail]);
+  // After an action: reload both; bumping `version` re-runs the progress reads.
+  const refresh = useCallback(async () => {
+    setVersion(v => v + 1);
+    await loadDetail();
+  }, [loadDetail]);
 
-  const { progress: p } = useOrderProgress(endpoint, version, detail?.order.source === "website");
+  const { progress: p } = useOrderProgress(endpoint, version, true);
 
   async function mutate(method: string, path: string, body: Record<string, unknown>, success: string) {
     if (pending.current || !detail) return;
@@ -158,20 +171,7 @@ export default function StaffOrderDetails() {
   const first = detail.items[0];
 
   // One status for the whole order. The three underlying fields stay in the data and appear as small facts.
-  const orderState = cancelled
-    ? { key: "cancelled", label: "Bekor qilingan" }
-    : sold && settled && delivered
-      ? { key: "closed", label: "Yopilgan" }
-      : sold && contract?.status === "active" && delivered
-        ? { key: "installment", label: "Nasiya to‘lanmoqda" }
-        : delivered
-          ? { key: "delivered", label: "Yetkazilgan" }
-          : sold
-            ? { key: "sold", label: "Sotilgan" }
-            : o.request_status === "in_progress"
-              ? { key: "accepted", label: "Qabul qilingan" }
-              : { key: "new", label: "Yangi" };
-  const status = { label: orderState.label, tone: toneFor("order", orderState.key) };
+  const status = orderState(o, { settled: !!settled, contractActive: contract?.status === "active" });
 
   // The next thing to do, chosen from the order's state. Everything else stays reachable in its block.
   type Step = { label: string; done: boolean; action?: { label: string; run: () => void }; skip?: boolean };
@@ -193,106 +193,103 @@ export default function StaffOrderDetails() {
   return (
     <>
       <BackLink />
-      <header className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold text-balance">
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h1 className="font-heading text-xl font-semibold tracking-tight text-balance">
               {first ? first.name : "Buyurtma"}
-              {detail.items.length > 1 && <span className="text-muted-foreground"> va yana {detail.items.length - 1} ta</span>}
+              {detail.items.length > 1 && <span className="font-normal text-muted-foreground"> va yana {detail.items.length - 1} ta</span>}
             </h1>
-            <p className="text-sm text-muted-foreground">
-              {first && [first.storage_label, first.color, first.quantity > 1 ? first.quantity + " dona" : null].filter(Boolean).join(" · ")}
-              {first && " · "}№ {o.id.slice(0, 8)} · {formatStamp(o.created_at)} · {sourceLabels[o.source]}
-              {website ? " · " + website.reference : ""}
-            </p>
+            <StatusBadge tone={status.tone} dot>
+              {status.label}
+            </StatusBadge>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <span className="max-sm:hidden">
-              <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-            </span>
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Boshqa amallar" />}>
-                <EllipsisIcon />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-60">
+          <p className="text-sm text-pretty text-muted-foreground">
+            {first && [first.storage_label, first.color, first.quantity > 1 ? first.quantity + " dona" : null].filter(Boolean).join(" · ")}
+            {first && " · "}
+            <span className="font-mono">{o.id.slice(0, 8)}</span> · {formatStamp(o.created_at)} · {sourceLabels[o.source]}
+            {website ? " · " + website.reference : ""}
+          </p>
+          <p className="text-sm">
+            {linked ? (
+              <span className="font-medium">
+                {linked.name} <span className="font-normal text-muted-foreground tabular-nums">{linked.phone_masked}</span>
+              </span>
+            ) : website ? (
+              <span className="font-medium">
+                {website.name} <span className="font-normal text-muted-foreground tabular-nums">{website.phone}</span>
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Xaridor biriktirilmagan</span>
+            )}
+            {sold && <span className="text-muted-foreground"> · {deliveryLabels[o.fulfillment_status] ?? o.fulfillment_status}</span>}
+          </p>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label="Boshqa amallar" />}>
+            <EllipsisIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-60">
+            <DropdownMenuGroup>
+              <DropdownMenuItem disabled={busy} onClick={refreshQuiet}>
+                Yangilash
+              </DropdownMenuItem>
+              {sold && !delivered && o.fulfillment_status !== "in_transit" && (
+                <DropdownMenuItem disabled={busy} onClick={() => setDelivery("in_transit")}>
+                  Yo‘lda deb belgilash
+                </DropdownMenuItem>
+              )}
+              {!sold && o.request_status === "in_progress" && (
+                <DropdownMenuItem disabled={busy} onClick={() => setStatus("new", "Buyurtma «Yangi» holatiga qaytarildi.")}>
+                  «Yangi» holatiga qaytarish
+                </DropdownMenuItem>
+              )}
+              {cancelled && (
+                <DropdownMenuItem disabled={busy} onClick={() => setStatus("in_progress", "Buyurtma qayta ochildi.")}>
+                  Qayta ochish
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+            {!sold && !cancelled && (
+              <>
+                <DropdownMenuSeparator />
                 <DropdownMenuGroup>
-                  <DropdownMenuItem disabled={busy} onClick={refreshQuiet}>
-                    Yangilash
+                  <DropdownMenuItem variant="destructive" disabled={busy} onClick={() => setConfirmCancel(true)}>
+                    Buyurtmani bekor qilish
                   </DropdownMenuItem>
-                  {sold && !delivered && o.fulfillment_status !== "in_transit" && (
-                    <DropdownMenuItem disabled={busy} onClick={() => setDelivery("in_transit")}>
-                      Yo‘lda deb belgilash
-                    </DropdownMenuItem>
-                  )}
-                  {!sold && o.request_status === "in_progress" && (
-                    <DropdownMenuItem disabled={busy} onClick={() => setStatus("new", "Buyurtma «Yangi» holatiga qaytarildi.")}>
-                      «Yangi» holatiga qaytarish
-                    </DropdownMenuItem>
-                  )}
-                  {cancelled && (
-                    <DropdownMenuItem disabled={busy} onClick={() => setStatus("in_progress", "Buyurtma qayta ochildi.")}>
-                      Qayta ochish
-                    </DropdownMenuItem>
-                  )}
                 </DropdownMenuGroup>
-                {!sold && !cancelled && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuGroup>
-                      <DropdownMenuItem variant="destructive" disabled={busy} onClick={() => setConfirmCancel(true)}>
-                        Buyurtmani bekor qilish
-                      </DropdownMenuItem>
-                    </DropdownMenuGroup>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-        <div className="sm:hidden">
-          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-        </div>
-        <p className="text-sm">
-          <span className="text-muted-foreground">Mijoz: </span>
-          {linked ? (
-            <span className="font-medium">
-              {linked.name} <span className="font-normal text-muted-foreground tabular-nums">{linked.phone_masked}</span>
-            </span>
-          ) : website ? (
-            <span className="font-medium">
-              {website.name} <span className="font-normal text-muted-foreground tabular-nums">{website.phone}</span>
-            </span>
-          ) : (
-            <span className="text-muted-foreground">biriktirilmagan</span>
-          )}
-          {sold && (
-            <span className="text-muted-foreground">
-              {" "}
-              · {deliveryLabels[o.fulfillment_status] ?? o.fulfillment_status}
-            </span>
-          )}
-        </p>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
 
-      <StatGrid className="grid-cols-3 xl:grid-cols-3">
-        <Stat label="Jami" value={<Money value={total} />} hint={terms ? (installment ? `Nasiya, ${terms.term_months} oy` : "To‘liq to‘lov") : "Shartlar kiritilmagan"} />
+      <StatGrid className="grid-cols-3 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-3">
+        <Stat label="Jami" value={<Money value={total} />} hint={terms ? (installment ? `Nasiya, ${terms.term_months} oy` : "To‘liq to‘lov") : "Shartlar yo‘q"} />
         <Stat label="To‘langan" value={<Money value={paid} />} />
         <Stat label="Qoldiq" value={<Money value={terms ? total - paid : null} />} tone={terms && total - paid > BigInt(0) ? "default" : "muted"} hint={nextMonth ? `Keyingi: ${formatDay(nextMonth.due_date)}` : undefined} />
       </StatGrid>
 
-      {p.ready ? (
-        <div className="flex flex-col gap-3">
+      {cancelled ? (
+        <Notice tone="danger" title="Buyurtma bekor qilingan">
+          Qayta ochish uchun yuqoridagi «Boshqa amallar» menyusidan foydalaning.
+        </Notice>
+      ) : p.ready ? (
+        // The one next thing to do, with where the order stands. Everything else stays in its block below.
+        <section aria-label="Keyingi qadam" className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <div className="flex min-w-0 flex-col gap-2">
+            <p className="text-sm font-medium">{next?.action ? "Keyingi qadam" : steps.every(s => s.done) ? "Barcha qadamlar bajarildi" : "Davom etish uchun kutilmoqda"}</p>
+            <ProgressLine steps={steps.map(s => ({ label: s.label, done: s.done, current: s.label === currentLabel }))} />
+          </div>
           {next?.action && (
-            <Button type="button" size="lg" className="self-start max-sm:w-full" disabled={busy} onClick={next.action.run}>
+            <Button type="button" size="lg" className="shrink-0 max-sm:w-full" disabled={busy} onClick={next.action.run}>
               {next.action.label}
             </Button>
           )}
-          <ProgressLine steps={steps.map(s => ({ label: s.label, done: s.done, current: !cancelled && s.label === currentLabel }))} />
-        </div>
+        </section>
       ) : (
-        <LoadingBlock rows={2} label="Holat yuklanmoqda" />
+        <Skeleton className="h-[4.5rem] w-full rounded-xl" />
       )}
-      {cancelled && <Notice>Buyurtma bekor qilingan.</Notice>}
       <InlineError message={error} />
 
       {p.website && <OrderWebsite request={p.website} />}
@@ -384,24 +381,30 @@ export default function StaffOrderDetails() {
           {!p.customer.enabled ? (
             <Notice>{customersOffText}</Notice>
           ) : linked ? (
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border p-3 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="text-muted-foreground">Ism</dt>
-                <dd className="font-medium">{linked.name}</dd>
+            <div className="flex flex-col gap-4 rounded-xl border p-4">
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-muted-foreground">Ism</dt>
+                  <dd className="font-medium">{linked.name}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Telefon</dt>
+                  <dd className="font-medium tabular-nums">{linked.phone_masked}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Pasport</dt>
+                  <dd>
+                    <StatusBadge tone={toneFor("requirement", linked.has_passport ? "ready" : "missing")}>{linked.has_passport ? "Kiritilgan" : "Kiritilmagan"}</StatusBadge>
+                  </dd>
+                </div>
+              </dl>
+              <div className="border-t pt-4">
+                <CustomerRatingCard bare customerId={linked.id} warn={!sold} />
               </div>
-              <div>
-                <dt className="text-muted-foreground">Telefon</dt>
-                <dd className="font-medium tabular-nums">{linked.phone_masked}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Pasport</dt>
-                <dd className="font-medium">{linked.has_passport ? "Kiritilgan" : "Kiritilmagan"}</dd>
-              </div>
-            </dl>
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">Xaridor biriktirilmagan.</p>
           )}
-          {linked && <CustomerRatingCard customerId={linked.id} warn={!sold} />}
         </Block>
       )}
 
