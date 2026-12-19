@@ -9,8 +9,9 @@ export const sourceLabels:Record<string,string>={staff:"Sotuvchi",website:"Sayt"
 /** Legacy name: amounts are whole US dollars now, formatted by the shared money module. */
 export const formatUzs=(value:string|bigint)=>formatMoney(value);
 export function formatDate(value:string){const date=new Date(value);return Number.isNaN(date.getTime())?"—":new Intl.DateTimeFormat("uz-UZ",{dateStyle:"medium",timeZone:"Asia/Tashkent"}).format(date);}
-export async function staffFetch<T>(url:string,method="GET",body?:unknown):Promise<T>{
- const res=await fetch(url,{method,credentials:"same-origin",cache:"no-store",...(body===undefined?{}:{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})});
+/** `signal`: abort a stale read (a newer filter, an unmounted page) so its answer never lands. */
+export async function staffFetch<T>(url:string,method="GET",body?:unknown,signal?:AbortSignal):Promise<T>{
+ const res=await fetch(url,{method,credentials:"same-origin",cache:"no-store",signal,...(body===undefined?{}:{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})});
  const data=await res.json().catch(()=>null);
  if(!res.ok)throw new Error(typeof data?.error==="string"?data.error:"So‘rov bajarilmadi. Qayta urinib ko‘ring.");
  return data as T;

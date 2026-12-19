@@ -2,7 +2,7 @@
 
 import { CheckIcon, EllipsisIcon, PlusIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { EmptyState, Money, MoneyCents, Notice, StatusBadge, TableFrame, formatDay, formatStamp, formatSum, roleLabels, type StaffRole } from "./kit";
+import { Money, MoneyCents, Notice, StatusBadge, TableFrame, formatDay, formatStamp, formatSum, roleLabels, type StaffRole } from "./kit";
 import type { OrderEvent, OrderInvestors, OrderProgress } from "./order-progress";
 import { paymentMethods } from "./order-payments";
 import { Button } from "@/components/ui/button";
@@ -174,7 +174,7 @@ const percent = (bps: number) => (bps / 100).toFixed(bps % 100 ? 1 : 0).replace(
 /** Who funded the product and what has come back to each investor. Read-only, always visible once funding exists. */
 export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
   if (!data) return null;
-  if (!data.investors.length) return <EmptyState title="Investorlar biriktirilmagan" />;
+  if (!data.investors.length) return <p className="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">Investorlar hali biriktirilmagan.</p>;
   const t = data.totals;
   return (
     <>

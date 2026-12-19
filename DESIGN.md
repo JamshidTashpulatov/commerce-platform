@@ -16,9 +16,14 @@ Base: SortUI / shadcn components in `components/ui` (Base UI primitives, Tailwin
 - `Alert` variants: `default info success warning danger` (`destructive` alias). Semantic variants draw their own icon (`icon` prop to override/false). `Notice tone=…`, `ErrorState`, `InlineError` in kit.
 - `Choice` (components/admin/choice.tsx): the only dropdown. Select for ≤8 options, searchable Combobox above that (or `search`). `value`/`onValueChange` strings, `name` → hidden input. No native `<select>` in admin.
 - `FormSections / FormSection / FormRow / FormActions` (components/admin/form-layout.tsx): compact form layout, title column on `lg`.
+- `Segmented` (components/admin/choice.tsx): 2–4 short options shown at once (payment type, method). Native radios, so keyboard and forms just work.
 - `Stepper` / `useStepper` (components/admin/stepper.tsx): multi-step form shell with segmented progress, Back/Next, per-step `validate()` (sync or async, returns an error string to block).
 
 ## Type, space, shape
 - Sizes: `text-2xs` 12, `text-xs` 13, `text-sm` 14, `text-base` 16 (nominal px). Page title `text-xl font-semibold`, section title `text-base font-medium` or `text-sm font-semibold`. Hierarchy by weight and colour, not size.
 - Spacing on the 4px scale: 4 inside a field group, 8 between sections, 16 inside a card.
 - Radius: controls `rounded-lg`, cards/alerts `rounded-xl`, badges `rounded-full`. Elevation: either a border or a shadow, never both.
+
+## Loading
+- Client reads pass an `AbortSignal` (`staffFetch(url, "GET", undefined, signal)`) and abort on cleanup; independent reads run in `Promise.all`, never one after another.
+- First load shows a skeleton; later reloads keep the current content on screen (dimmed, `aria-busy`) so nothing jumps.

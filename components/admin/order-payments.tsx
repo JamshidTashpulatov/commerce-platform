@@ -1,7 +1,7 @@
 "use client";
 
 import { WrenchIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingBlock, Money, MoneyInput, Notice, RefreshButton, Section, Stat, StatGrid, SubmitButton, SummaryList, TableFrame, TextField, errorText, formatDay, tashkentToday } from "./kit";
 import { ReceiptCorrectionDialog } from "./receipt-correction";
@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { minimumInitial, priceInstallment, type PricingPolicy } from "@/lib/installment-pricing";
 import { staffFetch } from "@/lib/staff-client";
-import { Choice } from "./choice";
+import { Segmented } from "./choice";
+import { FormActions, FormRow } from "./form-layout";
 
 type Terms = { agreed_total_uzs: string; payment_type: "cash" | "installment"; initial_due_uzs: string; cost_uzs: string | null; financed_principal_uzs: string | null; markup_uzs: string | null; term_months: number | null; minimum_initial_bps: number | null; monthly_markup_bps: number | null };
 type Receipt = { id: string; amount_uzs: string; kind: "cash" | "initial"; method: string; received_on: string; reversed: boolean };
@@ -35,6 +36,8 @@ export function OrderPayments({ endpoint, cancelled, onChanged, plain, part, tar
   const [method, setMethod] = useState("cash");
   const [date, setDate] = useState("");
   const [confirmReceipt, setConfirmReceipt] = useState(false);
+  const [otherDate, setOtherDate] = useState(false);
+  const methodLabel = useId();
   const [correcting, setCorrecting] = useState<Receipt | null>(null);
   const [correctionError, setCorrectionError] = useState("");
   const key = useRef("");
@@ -151,42 +154,37 @@ export function OrderPayments({ endpoint, cancelled, onChanged, plain, part, tar
               if (canSave) void post({ action: "terms", total, type, cost, months, initial: type === "cash" ? "0" : initial }, "To‘lov shartlari saqlandi.");
             }}
           >
-            <h3 className="text-sm font-medium">Kelishilgan shartlar</h3>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <TextField label="To‘lov turi">
-                {id => (
-                  <Choice id={id} name="type" value={type} disabled={!editable} onValueChange={v => setType(v as "cash" | "installment")} options={[{ value: "cash", label: "To‘liq to‘lov" }, { value: "installment", label: "Nasiya" }]} />
-                )}
-              </TextField>
-              {type === "cash" && (
-                <>
-                  <TextField label="Kelishilgan jami summa">{id => <MoneyInput id={id} name="total" value={total} disabled={!editable} onChange={setTotal} />}</TextField>
-                  <TextField label="Tan narxi" description="Investorlarni biriktirish uchun kerak." error={cashCostBad ? "Tan narxini to‘g‘ri kiriting." : undefined}>
-                    {id => <MoneyInput id={id} name="cost" value={cost} disabled={!editable} onChange={setCost} />}
-                  </TextField>
-                </>
-              )}
-              {type === "installment" && (
-                <>
-                  <TextField label="Tan narxi">
-                    {id => (
-                      <MoneyInput
-                        id={id}
-                        name="cost"
-                        value={cost}
-                        disabled={!editable}
-                        onChange={value => {
-                          setCost(value);
-                          if (policy && validSum(value) && BigInt(value) > BigInt(0)) setInitial(minimumInitial(BigInt(value), policy).toString());
-                        }}
-                      />
-                    )}
-                  </TextField>
-                  <TextField label="Boshlang‘ich to‘lov" description={suggested !== null && !locked ? <>Tavsiya: <Money value={suggested} /> ({policy!.minimumInitialBps / 100}%). Kamroq yoki 0 ham mumkin.</> : undefined} error={initialBad ? "Tan narxidan kam bo‘lishi kerak." : undefined}>{id => <MoneyInput id={id} name="initial" value={initial} disabled={!editable} onChange={setInitial} />}</TextField>
-                  <TextField label="Muddat, oy">{id => <Input id={id} name="months" type="number" inputMode="numeric" min={1} max={60} value={months} disabled={!editable} onChange={e => setMonths(Number(e.target.value))} />}</TextField>
-                </>
-              )}
-            </div>
+            {!plain && <h3 className="text-sm font-medium">Kelishilgan shartlar</h3>}
+            <Segmented name="type" aria-label="To‘lov turi" className="sm:max-w-xs" value={type} disabled={!editable} onValueChange={v => setType(v as "cash" | "installment")} options={[{ value: "cash", label: "To‘liq to‘lov" }, { value: "installment", label: "Nasiya" }]} />
+            {type === "cash" ? (
+              <FormRow>
+                <TextField label="Kelishilgan summa">{id => <MoneyInput id={id} name="total" value={total} disabled={!editable} onChange={setTotal} />}</TextField>
+                <TextField label="Tan narxi" description="Investorlar shu summaga biriktiriladi." error={cashCostBad ? "Tan narxini to‘g‘ri kiriting." : undefined}>
+                  {id => <MoneyInput id={id} name="cost" value={cost} disabled={!editable} onChange={setCost} />}
+                </TextField>
+              </FormRow>
+            ) : (
+              <FormRow cols={3}>
+                <TextField label="Tan narxi">
+                  {id => (
+                    <MoneyInput
+                      id={id}
+                      name="cost"
+                      value={cost}
+                      disabled={!editable}
+                      onChange={value => {
+                        setCost(value);
+                        if (policy && validSum(value) && BigInt(value) > BigInt(0)) setInitial(minimumInitial(BigInt(value), policy).toString());
+                      }}
+                    />
+                  )}
+                </TextField>
+                <TextField label="Boshlang‘ich to‘lov" description={suggested !== null && !locked ? <>Tavsiya <Money value={suggested} /> ({policy!.minimumInitialBps / 100}%). Kamroq yoki 0 ham bo‘ladi.</> : undefined} error={initialBad ? "Tan narxidan kam bo‘lishi kerak." : undefined}>
+                  {id => <MoneyInput id={id} name="initial" value={initial} disabled={!editable} onChange={setInitial} />}
+                </TextField>
+                <TextField label="Muddat, oy">{id => <Input id={id} name="months" type="number" inputMode="numeric" min={1} max={60} className="tabular-nums" value={months} disabled={!editable} onChange={e => setMonths(Number(e.target.value))} />}</TextField>
+              </FormRow>
+            )}
             {type === "installment" &&
               (!policy ? (
                 <Notice>Nasiya stavkalari serverda sozlanmagan.</Notice>
@@ -194,8 +192,8 @@ export function OrderPayments({ endpoint, cancelled, onChanged, plain, part, tar
                 <SummaryList
                   rows={[
                     ["Qolgan tan narxi", <Money key="a" value={quote.principal} />],
-                    ["Jami ustama", <Money key="b" value={quote.markup} />],
-                    ["Jami nasiya qiymati", <Money key="c" value={quote.total} />],
+                    ["Ustama, oyiga " + policy.monthlyMarkupBps / 100 + "%", <Money key="b" value={quote.markup} />],
+                    ["Nasiya jami", <Money key="c" value={quote.total} className="font-semibold" />],
                   ]}
                 />
               ) : (
@@ -204,11 +202,13 @@ export function OrderPayments({ endpoint, cancelled, onChanged, plain, part, tar
                 </p>
               ))}
             {locked ? (
-              <p className="text-sm text-muted-foreground">To‘lov qayd etilgach yoki buyurtma bekor qilinsa, shartlar bloklanadi.</p>
+              <p className="text-xs text-muted-foreground">To‘lov qayd etilgach yoki buyurtma bekor qilinsa, shartlar o‘zgarmaydi.</p>
             ) : (
-              <SubmitButton variant="outline" busy={busy} disabled={!canSave} className="self-start">
-                Shartlarni saqlash
-              </SubmitButton>
+              <FormActions className="pt-0">
+                <SubmitButton variant={plain ? "default" : "outline"} busy={busy} disabled={!canSave}>
+                  Shartlarni saqlash
+                </SubmitButton>
+              </FormActions>
             )}
           </form>
           )}
@@ -235,28 +235,46 @@ export function OrderPayments({ endpoint, cancelled, onChanged, plain, part, tar
                   }}
                 >
                   {!bare && <h3 className="text-sm font-medium">{data.terms.payment_type === "installment" ? "Boshlang‘ich to‘lovni qayd etish" : "To‘lovni qayd etish"}</h3>}
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <TextField label="Olingan summa" error={amountOver ? "Summa qoldiqdan oshmasligi kerak." : undefined}>
-                      {id => (
-                        <MoneyInput
-                          id={id}
-                          name="amount"
-                          value={amount}
-                          disabled={busy}
-                          aria-invalid={amountOver || undefined}
-                          onChange={value => {
-                            setAmount(value);
-                            key.current = "";
-                          }}
-                        />
-                      )}
-                    </TextField>
+                  <TextField label="Olingan summa" description={<>Qoldiq <Money value={cap} /></>} error={amountOver ? "Summa qoldiqdan oshmasligi kerak." : undefined}>
+                    {id => (
+                      <MoneyInput
+                        id={id}
+                        name="amount"
+                        value={amount}
+                        disabled={busy}
+                        aria-invalid={amountOver || undefined}
+                        onChange={value => {
+                          setAmount(value);
+                          key.current = "";
+                        }}
+                      />
+                    )}
+                  </TextField>
+                  <div className="flex flex-col gap-2">
+                    <span id={methodLabel} className="text-sm leading-5 font-medium">
+                      To‘lov usuli
+                    </span>
+                    <Segmented
+                      name="method"
+                      aria-labelledby={methodLabel}
+                      value={method}
+                      disabled={busy}
+                      onValueChange={v => {
+                        setMethod(v);
+                        key.current = "";
+                      }}
+                      options={Object.entries(paymentMethods).map(([k, v]) => ({ value: k, label: v }))}
+                    />
+                  </div>
+                  {/* The date is almost always today: shown as text, a field only when someone needs another day. */}
+                  {otherDate ? (
                     <TextField label="To‘lov sanasi">
                       {id => (
                         <Input
                           id={id}
                           name="date"
                           type="date"
+                          className="sm:max-w-48"
                           value={date}
                           disabled={busy}
                           onChange={e => {
@@ -266,25 +284,17 @@ export function OrderPayments({ endpoint, cancelled, onChanged, plain, part, tar
                         />
                       )}
                     </TextField>
-                    <TextField label="To‘lov usuli">
-                      {id => (
-                        <Choice
-                          id={id}
-                          name="method"
-                          value={method}
-                          disabled={busy}
-                          onValueChange={v => {
-                            setMethod(v);
-                            key.current = "";
-                          }}
-                          options={Object.entries(paymentMethods).map(([k, v]) => ({ value: k, label: v }))}
-                        />
-                      )}
-                    </TextField>
-                  </div>
-                  <SubmitButton disabled={!canReceipt} className="self-start">
-                    To‘lovni qayd etish
-                  </SubmitButton>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Sana: bugun, {formatDay(date)}.{" "}
+                      <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => setOtherDate(true)}>
+                        Boshqa sana
+                      </button>
+                    </p>
+                  )}
+                  <FormActions className="pt-0">
+                    <SubmitButton disabled={!canReceipt}>To‘lovni qayd etish</SubmitButton>
+                  </FormActions>
                 </form>
               )}
               {!bare && data.terms.payment_type === "installment" && <p className="text-sm text-muted-foreground">Oylik to‘lovlar quyidagi «Nasiya jadvali» bo‘limida qayd etiladi.</p>}

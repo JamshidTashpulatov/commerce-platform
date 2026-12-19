@@ -240,7 +240,7 @@ export function OrderCustomer({ endpoint, cancelled, onLinked, plain, websiteCon
           {found && (
             <div className="flex flex-col gap-3 rounded-lg border p-3">
               <CustomerCard customer={found} />
-              <CustomerRatingCard customerId={found.id} warn />
+              <CustomerRatingCard bare customerId={found.id} warn />
               <Button type="button" className="self-start" disabled={busy} onClick={() => void attach(found)}>
                 Shu xaridorni biriktirish
               </Button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { PlusIcon, WrenchIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingBlock, Money, MoneyInput, Notice, RefreshButton, Section, StatusBadge, SummaryList, TableFrame, TextField, errorText, formatDay, formatSum, tashkentToday } from "./kit";
 import { OrderCustomer, customersOffText } from "./order-customer";
@@ -17,7 +17,7 @@ import { buildSchedule } from "@/lib/installment-schedule";
 import { remainingBalance, spreadPayment, type SpreadPart } from "@/lib/installment-spread";
 import { staffFetch } from "@/lib/staff-client";
 import { toneFor } from "@/lib/ui/status-tone";
-import { Choice } from "./choice";
+import { Segmented } from "./choice";
 
 type Row = { id: string; sequence_no: number; due_date: string; amount_uzs: string; paid_uzs: string; state: string };
 type MonthlyReceipt = { id: string; payment_key: string | null; sequence_no: number; amount_uzs: string; received_on: string; method: string; principal_uzs: string | null; profit_uzs: string | null; reversed: boolean };
@@ -25,6 +25,7 @@ type Data = { can_review: boolean; terms: { agreed_total_uzs: string; initial_du
 const stateLabels: Record<string, string> = { paid: "To‘langan", overdue: "Kechikkan", pending: "Kutilmoqda" };
 
 export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0, plain, only, target, onDone, onBuyerChanged }: { onBuyerChanged?: () => void; plain?: boolean; version?: number; endpoint: string; cancelled: boolean; onChanged: () => void; only?: "pay" | "correct"; target?: string; onDone?: () => void }) {
+  const methodLabel = useId();
   const url = endpoint + "/installments";
   const [data, setData] = useState<Data | null>(null);
   const [months, setMonths] = useState(6);
@@ -165,38 +166,38 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
                       />
                     )}
                   </TextField>
-                  <div className="grid grid-cols-2 gap-4">
-                    <TextField label="Sana">
-                      {id => (
-                        <Input
-                          id={id}
-                          name="date"
-                          type="date"
-                          value={date}
-                          disabled={busy}
-                          onChange={e => {
-                            setDate(e.target.value);
-                            key.current = "";
-                          }}
-                        />
-                      )}
-                    </TextField>
-                    <TextField label="Usul">
-                      {id => (
-                        <Choice
-                          id={id}
-                          name="method"
-                          value={method}
-                          disabled={busy}
-                          onValueChange={v => {
-                            setMethod(v);
-                            key.current = "";
-                          }}
-                          options={Object.entries(paymentMethods).map(([k, v]) => ({ value: k, label: v }))}
-                        />
-                      )}
-                    </TextField>
+                  <div className="flex flex-col gap-2">
+                    <span id={methodLabel} className="text-sm leading-5 font-medium">
+                      Usul
+                    </span>
+                    <Segmented
+                      name="method"
+                      aria-labelledby={methodLabel}
+                      value={method}
+                      disabled={busy}
+                      onValueChange={v => {
+                        setMethod(v);
+                        key.current = "";
+                      }}
+                      options={Object.entries(paymentMethods).map(([k, v]) => ({ value: k, label: v }))}
+                    />
                   </div>
+                  <TextField label="Sana">
+                    {id => (
+                      <Input
+                        id={id}
+                        name="date"
+                        type="date"
+                        className="sm:max-w-48"
+                        value={date}
+                        disabled={busy}
+                        onChange={e => {
+                          setDate(e.target.value);
+                          key.current = "";
+                        }}
+                      />
+                    )}
+                  </TextField>
                   {spread.length > 1 && (
                     <div className="flex flex-col gap-2">
                       <p className="text-sm font-medium">To‘lov oylarga shunday bo‘linadi</p>
