@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { staffFetch } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
 
 type Variant = { id: string; name: string; sku: string; color: string; storage_label: string | null; quantity: number; active: boolean };
 type Adjustment = { id: string; name: string; sku: string; color: string; storage_label: string | null; quantity_before: number; quantity_after: number; note: string; created_at: string };
@@ -114,7 +115,7 @@ export default function Inventory() {
                         <TableCell className="hidden text-muted-foreground md:table-cell">{v.sku}</TableCell>
                         <TableCell className="text-right font-medium tabular-nums">{v.quantity}</TableCell>
                         <TableCell className="hidden sm:table-cell">
-                          <StatusBadge tone={!v.active ? "neutral" : v.quantity > 0 ? "success" : "warning"}>{!v.active ? "Faol emas" : v.quantity > 0 ? "Mavjud" : "Tugagan"}</StatusBadge>
+                          <StatusBadge tone={toneFor("stock", !v.active ? "inactive" : v.quantity > 0 ? "in_stock" : "out_of_stock")}>{!v.active ? "Faol emas" : v.quantity > 0 ? "Mavjud" : "Tugagan"}</StatusBadge>
                         </TableCell>
                         <TableCell className="text-right">
                           <Button

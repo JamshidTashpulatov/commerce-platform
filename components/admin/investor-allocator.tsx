@@ -161,7 +161,7 @@ export function InvestorAllocator({ investors, principal, entries, onChange, dis
         rows={[
           ["Moliyalashtiriladigan tan narxi", <Money key="p" value={principal} />],
           ["Jami taqsimlangan", <Money key="s" value={sum} />],
-          [remaining < zero ? "Ortiqcha taqsimlangan" : "Taqsimlanmagan qoldiq", <Money key="r" value={remaining < zero ? -remaining : remaining} className={remaining < zero ? "text-destructive" : undefined} />],
+          [remaining < zero ? "Ortiqcha taqsimlangan" : "Taqsimlanmagan qoldiq", <Money key="r" value={remaining < zero ? -remaining : remaining} className={remaining < zero ? "text-danger-foreground" : undefined} />],
         ]}
       />
     </div>

@@ -21,11 +21,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { deliveryLabels, sourceLabels, staffFetch, type StaffItem, type StaffOrder } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
 
 type Detail = { order: StaffOrder; items: StaffItem[] };
 /** The one thing open in a dialog. Every action is a short dialog over the page, never a permanent section. */
 type Sheet = { kind: "customer" | "terms" | "receipt" | "funding" | "returns" | "schedule" } | { kind: "month"; id: string } | { kind: "correct"; of: "manual" | "month"; id: string } | null;
-type Tone = "neutral" | "success" | "warning" | "danger" | "info";
 
 function BackLink() {
   return (
@@ -158,19 +158,20 @@ export default function StaffOrderDetails() {
   const first = detail.items[0];
 
   // One status for the whole order. The three underlying fields stay in the data and appear as small facts.
-  const status: { label: string; tone: Tone } = cancelled
-    ? { label: "Bekor qilingan", tone: "danger" }
+  const orderState = cancelled
+    ? { key: "cancelled", label: "Bekor qilingan" }
     : sold && settled && delivered
-      ? { label: "Yopilgan", tone: "success" }
+      ? { key: "closed", label: "Yopilgan" }
       : sold && contract?.status === "active" && delivered
-        ? { label: "Nasiya to‘lanmoqda", tone: "info" }
+        ? { key: "installment", label: "Nasiya to‘lanmoqda" }
         : delivered
-          ? { label: "Yetkazilgan", tone: "success" }
+          ? { key: "delivered", label: "Yetkazilgan" }
           : sold
-            ? { label: "Sotilgan", tone: "info" }
+            ? { key: "sold", label: "Sotilgan" }
             : o.request_status === "in_progress"
-              ? { label: "Qabul qilingan", tone: "warning" }
-              : { label: "Yangi", tone: "warning" };
+              ? { key: "accepted", label: "Qabul qilingan" }
+              : { key: "new", label: "Yangi" };
+  const status = { label: orderState.label, tone: toneFor("order", orderState.key) };
 
   // The next thing to do, chosen from the order's state. Everything else stays reachable in its block.
   type Step = { label: string; done: boolean; action?: { label: string; run: () => void }; skip?: boolean };
@@ -430,8 +431,8 @@ export default function StaffOrderDetails() {
       {sheet?.kind === "correct" && sheet.of === "manual" && <OrderPayments part="correct" target={sheet.id} endpoint={endpoint} cancelled={cancelled} onChanged={refreshQuiet} onDone={close} />}
 
       <ConfirmDialog open={confirmSale} onOpenChange={setConfirmSale} title="Sotuvni tasdiqlaysizmi?" description="Mahsulot ombordan chiqariladi. Bu amalni bekor qilib bo‘lmaydi." confirmLabel="Sotuvni tasdiqlash" busy={busy} onConfirm={() => void mutate("POST", endpoint + "/sale", {}, "Sotuv tasdiqlandi.")}>
-        {principal !== null && !fundingDone && <Notice>Investorlar biriktirilmagan. Sotuvdan keyin ularni biriktirib bo‘lmaydi.</Notice>}
-        {terms && !firstPaid && <Notice>{installment ? "Boshlang‘ich to‘lov" : "To‘lov"} hali to‘liq qayd etilmagan.</Notice>}
+        {principal !== null && !fundingDone && <Notice tone="warning">Investorlar biriktirilmagan. Sotuvdan keyin ularni biriktirib bo‘lmaydi.</Notice>}
+        {terms && !firstPaid && <Notice tone="warning">{installment ? "Boshlang‘ich to‘lov" : "To‘lov"} hali to‘liq qayd etilmagan.</Notice>}
       </ConfirmDialog>
       <ConfirmDialog open={confirmCancel} onOpenChange={setConfirmCancel} title="Buyurtmani bekor qilasizmi?" description="To‘lov qayd etilgan buyurtmani bekor qilib bo‘lmaydi." confirmLabel="Bekor qilish" destructive busy={busy} onConfirm={() => setStatus("cancelled", "Buyurtma bekor qilindi.")} />
     </>

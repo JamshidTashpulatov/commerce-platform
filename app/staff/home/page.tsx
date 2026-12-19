@@ -5,9 +5,10 @@ import { ArrowDownIcon, ArrowUpIcon, ExternalLinkIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorState, InlineError, LoadingBlock, Notice, PageHeader, RefreshButton, Section, StatusBadge, SubmitButton, TextField, errorText, formatStamp } from "@/components/admin/kit";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { formatFrom } from "@/lib/money";
 import { staffFetch } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
+import { Choice } from "@/components/admin/choice";
 
 type Item = { id: string; name: string; category: string; image: string | null; fromPrice: string };
 type Data = {
@@ -118,14 +119,7 @@ export default function HomeAdmin() {
               <li key={i} className="flex flex-wrap items-end gap-2">
                 <TextField label={`${i + 1}-plitka`} className="min-w-0 flex-1 basis-64">
                   {fieldId => (
-                    <NativeSelect id={fieldId} name={`slot-${i + 1}`} className="w-full" disabled={busy} value={id} onChange={e => set(i, e.target.value)}>
-                      <NativeSelectOption value="">Avtomatik</NativeSelectOption>
-                      {categories.map(([category, items]) => (
-                        <NativeSelectOptGroup key={category} label={category}>
-                          {items.map(p => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}
-                        </NativeSelectOptGroup>
-                      ))}
-                    </NativeSelect>
+                    <Choice id={fieldId} name={`slot-${i + 1}`} disabled={busy} value={id} onValueChange={v => set(i, v)} options={[{ value: "", label: "Avtomatik" }, ...categories.flatMap(([category, items]) => items.map(p => ({ value: p.id, label: p.name, group: category })))]} />
                   )}
                 </TextField>
                 <Button type="button" variant="outline" size="icon" aria-label={`${i + 1}-plitkani yuqoriga`} disabled={busy || i === 0} onClick={() => swap(i, i - 1)}><ArrowUpIcon /></Button>
@@ -142,7 +136,7 @@ export default function HomeAdmin() {
               <div key={item.id} className="flex flex-col items-center gap-1 overflow-hidden rounded-lg bg-muted/60 px-4 pt-5 text-center">
                 <div className="flex w-full items-center justify-between text-xs text-muted-foreground">
                   <span>{i + 1}</span>
-                  {auto ? <StatusBadge tone="info">Avtomatik</StatusBadge> : <StatusBadge tone="success">Tanlangan</StatusBadge>}
+                  <StatusBadge tone={toneFor("homeSlot", auto ? "auto" : "chosen")}>{auto ? "Avtomatik" : "Tanlangan"}</StatusBadge>
                 </div>
                 <p className="text-xs text-muted-foreground">{item.category}</p>
                 <p className="text-base font-semibold">{item.name}</p>

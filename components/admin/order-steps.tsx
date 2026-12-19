@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CheckIcon, ChevronDownIcon, LockIcon } from "lucide-react";
 import { StatusBadge } from "./kit";
 import { cn } from "@/lib/utils";
+import { toneFor } from "@/lib/ui/status-tone";
 
 export type StepStatus = "done" | "current" | "open" | "blocked";
 export type OrderStep = {
@@ -20,7 +21,6 @@ export type OrderStep = {
 };
 
 const statusLabel: Record<StepStatus, string> = { done: "Bajarildi", current: "Hozirgi qadam", open: "Navbatda", blocked: "Bloklangan" };
-const statusTone = { done: "success", current: "info", open: "neutral", blocked: "neutral" } as const;
 
 /**
  * The order as a numbered flow. The current step is open and is the one to act on; finished steps
@@ -66,7 +66,7 @@ export function OrderSteps({ steps }: { steps: OrderStep[] }) {
                     <span className={cn("font-heading text-base font-medium", step.status === "blocked" && "text-muted-foreground")}>
                       {index + 1}. {step.title}
                     </span>
-                    <StatusBadge tone={statusTone[step.status]}>{statusLabel[step.status]}</StatusBadge>
+                    <StatusBadge tone={toneFor("step", step.status)}>{statusLabel[step.status]}</StatusBadge>
                   </span>
                   <span className="text-sm text-pretty text-muted-foreground">{step.status === "blocked" && step.reason ? step.reason : step.description}</span>
                 </span>

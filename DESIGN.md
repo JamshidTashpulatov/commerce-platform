@@ -1,0 +1,24 @@
+# Design system: back office
+
+Base: SortUI / shadcn components in `components/ui` (Base UI primitives, Tailwind 4). Admin pages render inside `data-ui-size="m"` (root 112.5%), so every rem value is 1.125× its nominal pixel size.
+
+## Colour (app/globals.css)
+- **One accent for the whole app: blue `--primary` oklch(0.56 0.185 257)**, the storefront's Apple blue. Only for primary actions, selection, focus rings and links.
+- **Status tones** `success | warning | danger | info`, each with four roles: `--{tone}` (solid: dots, icons), `--{tone}-soft` (tinted surface), `--{tone}-foreground` (text on soft, ≥4.5:1 measured), `--{tone}-border`. Utilities: `bg-success-soft text-success-foreground border-success-border bg-success`. Light and `.dark` values exist.
+- Neutral states get no colour (`bg-fill-2 text-muted-foreground`).
+- Never use raw palette classes (`text-green-600`, `bg-blue-500`) in admin code; add a token instead.
+
+## Status → tone
+`lib/ui/status-tone.ts`: `toneFor(domain, status)` is the only place a status picks a colour. Render with `<StatusBadge tone={toneFor(...)}>` (components/admin/kit.tsx) or `<Badge variant={tone} dot?>`.
+
+## Components
+- `Badge` variants: `neutral success warning danger info` (soft) + shadcn ones; `dot` prop.
+- `Alert` variants: `default info success warning danger` (`destructive` alias). Semantic variants draw their own icon (`icon` prop to override/false). `Notice tone=…`, `ErrorState`, `InlineError` in kit.
+- `Choice` (components/admin/choice.tsx): the only dropdown. Select for ≤8 options, searchable Combobox above that (or `search`). `value`/`onValueChange` strings, `name` → hidden input. No native `<select>` in admin.
+- `FormSections / FormSection / FormRow / FormActions` (components/admin/form-layout.tsx): compact form layout, title column on `lg`.
+- `Stepper` / `useStepper` (components/admin/stepper.tsx): multi-step form shell with segmented progress, Back/Next, per-step `validate()` (sync or async, returns an error string to block).
+
+## Type, space, shape
+- Sizes: `text-2xs` 12, `text-xs` 13, `text-sm` 14, `text-base` 16 (nominal px). Page title `text-xl font-semibold`, section title `text-base font-medium` or `text-sm font-semibold`. Hierarchy by weight and colour, not size.
+- Spacing on the 4px scale: 4 inside a field group, 8 between sections, 16 inside a card.
+- Radius: controls `rounded-lg`, cards/alerts `rounded-xl`, badges `rounded-full`. Elevation: either a border or a shadow, never both.

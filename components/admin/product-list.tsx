@@ -7,8 +7,9 @@ import type { CatalogProduct, CatalogVariant } from "./product-editor";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { toneFor } from "@/lib/ui/status-tone";
+import { Choice } from "./choice";
 
 export function ProductList({ products, variants, truncated, enabled, busy, onRefresh, onOpen, onCreate, onPublish, views, viewWindowDays }: { views?: Record<string, number>; viewWindowDays?: number; products: CatalogProduct[]; variants: CatalogVariant[]; truncated: boolean; enabled: boolean; busy: boolean; onRefresh: () => void; onOpen: (id: string) => void; onCreate: () => void; onPublish: (product: CatalogProduct, published: boolean) => void }) {
   const [search, setSearch] = useState("");
@@ -41,19 +42,8 @@ export function ProductList({ products, variants, truncated, enabled, busy, onRe
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" name="search" aria-label="Mahsulot qidirish" placeholder="Nomi, turkum yoki SKU" className="pl-8" value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        <NativeSelect aria-label="Holat bo‘yicha" className="w-full" value={status} onChange={e => setStatus(e.target.value)}>
-          <NativeSelectOption value="all">Barcha holatlar</NativeSelectOption>
-          <NativeSelectOption value="published">E’lon qilingan</NativeSelectOption>
-          <NativeSelectOption value="draft">Qoralama</NativeSelectOption>
-        </NativeSelect>
-        <NativeSelect aria-label="Turkum bo‘yicha" className="w-full" value={category} onChange={e => setCategory(e.target.value)}>
-          <NativeSelectOption value="all">Barcha turkumlar</NativeSelectOption>
-          {categories.map(c => (
-            <NativeSelectOption key={c} value={c}>
-              {c}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        <Choice aria-label="Holat bo‘yicha" value={status} onValueChange={setStatus} options={[{ value: "all", label: "Barcha holatlar" }, { value: "published", label: "E’lon qilingan" }, { value: "draft", label: "Qoralama" }]} />
+        <Choice aria-label="Turkum bo‘yicha" value={category} onValueChange={setCategory} options={[{ value: "all", label: "Barcha turkumlar" }, ...categories.map(c => ({ value: c, label: c }))]} />
       </div>
       {rows.length ? (
         <TableFrame>
@@ -109,7 +99,7 @@ export function ProductList({ products, variants, truncated, enabled, busy, onRe
                   </TableCell>
                   <TableCell className="hidden text-right tabular-nums sm:table-cell">{stock}</TableCell>
                   <TableCell className="hidden sm:table-cell">
-                    <StatusBadge tone={p.published ? "success" : "neutral"}>{p.published ? "E’lon qilingan" : "Qoralama"}</StatusBadge>
+                    <StatusBadge tone={toneFor("publish", p.published ? "published" : "draft")}>{p.published ? "E’lon qilingan" : "Qoralama"}</StatusBadge>
                   </TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">{p.category}</TableCell>
                   <TableCell className="hidden text-right tabular-nums lg:table-cell">{views?.[p.id] ?? 0}</TableCell>

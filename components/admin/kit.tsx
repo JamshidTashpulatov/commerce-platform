@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useId, type ReactNode } from "react";
-import { AlertCircleIcon, InboxIcon, RefreshCwIcon } from "lucide-react";
+import { InboxIcon, RefreshCwIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -22,6 +22,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { CURRENCY, MONEY_MAX_DIGITS, formatCents, formatMoney, groupMoneyDigits } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import type { Tone } from "@/lib/ui/status-tone";
+
+export type { Tone };
 
 export type StaffRole = "owner" | "admin" | "seller";
 const RoleContext = createContext<StaffRole>("seller");
@@ -112,7 +115,7 @@ export function Stat({ label, value, hint, tone }: { label: string; value: React
   return (
     <div className="flex flex-col gap-1 rounded-lg border bg-card px-3 py-2.5">
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className={cn("text-base font-semibold tabular-nums", tone === "danger" && "text-destructive", tone === "muted" && "text-muted-foreground")}>{value}</dd>
+      <dd className={cn("text-base font-semibold tabular-nums", tone === "danger" && "text-danger-foreground", tone === "muted" && "text-muted-foreground")}>{value}</dd>
       {hint && <dd className="text-xs text-muted-foreground">{hint}</dd>}
     </div>
   );
@@ -139,8 +142,7 @@ export function LoadingBlock({ rows = 3, label = "Yuklanmoqda" }: { rows?: numbe
 
 export function ErrorState({ message, onRetry, title = "Yuklab bo‘lmadi" }: { message: string; onRetry?: () => void; title?: string }) {
   return (
-    <Alert variant="destructive" role="alert">
-      <AlertCircleIcon />
+    <Alert variant="danger">
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>{message}</AlertDescription>
       {onRetry && (
@@ -157,18 +159,19 @@ export function ErrorState({ message, onRetry, title = "Yuklab bo‘lmadi" }: { 
 export function InlineError({ message }: { message: string }) {
   if (!message) return null;
   return (
-    <Alert variant="destructive" role="alert">
-      <AlertCircleIcon />
+    <Alert variant="danger">
       <AlertDescription>{message}</AlertDescription>
     </Alert>
   );
 }
 
-export function Notice({ children }: { children: ReactNode }) {
+/** A calm inline message. `info` by default; use `warning` when someone has to act, `success` to confirm. */
+export function Notice({ children, tone = "info", title, action }: { children: ReactNode; tone?: Exclude<Tone, "neutral">; title?: string; action?: ReactNode }) {
   return (
-    <Alert>
-      <AlertCircleIcon />
+    <Alert variant={tone}>
+      {title && <AlertTitle>{title}</AlertTitle>}
       <AlertDescription>{children}</AlertDescription>
+      {action && <AlertAction>{action}</AlertAction>}
     </Alert>
   );
 }
@@ -193,13 +196,13 @@ export function TableFrame({ children }: { children: ReactNode }) {
   return <div className="overflow-hidden rounded-lg border [&_[data-slot=table-container]]:overscroll-x-contain">{children}</div>;
 }
 
-type Tone = "neutral" | "success" | "warning" | "danger" | "info";
-// SortUI's own "Status" badge example: an outline badge with a coloured dot.
-const toneDot: Record<Tone, string> = { neutral: "bg-muted-foreground", success: "bg-green-500", warning: "bg-orange-500", danger: "bg-destructive", info: "bg-blue-500" };
-export function StatusBadge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
+/**
+ * A status pill: soft tinted surface, text in the same hue. Pick the tone with `toneFor()` from
+ * lib/ui/status-tone so one state looks the same on every screen. `dot` adds a solid leading dot.
+ */
+export function StatusBadge({ tone = "neutral", dot, className, children }: { tone?: Tone; dot?: boolean; className?: string; children: ReactNode }) {
   return (
-    <Badge variant="outline">
-      <span aria-hidden="true" data-icon="inline-start" className={cn("m-0.5 size-2 rounded-full", toneDot[tone])} />
+    <Badge variant={tone} dot={dot} className={className}>
       {children}
     </Badge>
   );

@@ -7,6 +7,7 @@ import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingBlock, Money
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { staffFetch } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
 
 type Data = { cost: string | null; sold: boolean; canPost: boolean; allocations: { account_id: string; name: string; amount_uzs: string; returned_uzs: string; outstanding_uzs: string }[]; receipts: { id: string; amount_uzs: string; received_on: string; posted: boolean; shares: { account_id: string; amount_uzs: string }[] | null }[];
   /** Present only when an older hand-typed split is off the proportion. */
@@ -108,7 +109,7 @@ export function OrderCapitalReturns({ endpoint, onChanged, version = 0, plain }:
               </Table>
             </TableFrame>
           )}
-          {(!data.sold || !full) && <Notice>Qaytimni qayd etishdan avval to‘liq tan narxini investorlar kapitalidan moliyalashtiring va sotuvni tasdiqlang.</Notice>}
+          {(!data.sold || !full) && <Notice tone="warning">Qaytimni qayd etishdan avval to‘liq tan narxini investorlar kapitalidan moliyalashtiring va sotuvni tasdiqlang.</Notice>}
           <h3 className="text-sm font-medium">Boshlang‘ich to‘lovlar</h3>
           {data.receipts.length ? (
             <TableFrame>
@@ -129,7 +130,7 @@ export function OrderCapitalReturns({ endpoint, onChanged, version = 0, plain }:
                         <Money value={r.amount_uzs} />
                       </TableCell>
                       <TableCell>
-                        <StatusBadge tone={r.posted ? "success" : "warning"}>{r.posted ? "Kapitalga qaytarilgan" : "Taqsimlanmagan"}</StatusBadge>
+                        <StatusBadge tone={toneFor("capitalReturn", r.posted ? "posted" : "unposted")}>{r.posted ? "Kapitalga qaytarilgan" : "Taqsimlanmagan"}</StatusBadge>
                       </TableCell>
                       <TableCell className="text-right">
                         {!r.posted && data.canPost && data.sold && full && (

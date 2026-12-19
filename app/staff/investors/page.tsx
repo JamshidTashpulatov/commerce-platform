@@ -10,14 +10,14 @@ import { PeerPortfolioSetting } from "@/components/admin/peer-portfolio-setting"
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { staffFetch } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
+import { Choice } from "@/components/admin/choice";
 
 type Investor = { account_id: string; name: string; contributed: string; withdrawn: string; distributed: string; allocated: string; returned: string; outstanding: string; available: string; phone_masked: string | null; sign_in: "linked" | "pending" | "none"; by_phone: boolean };
 const formatLocalPhone = (d: string) => [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean).join(" ");
 const signInLabels = { linked: "Telegram ulangan", pending: "Tasdiq kutilmoqda", none: "Ulanmagan" } as const;
-const signInTone = { linked: "success", pending: "warning", none: "neutral" } as const;
 const labels: Record<string, string> = { contribution: "Kapital kiritilishi", withdrawal: "Kapital qaytarilishi", distribution: "Foyda taqsimoti qaydi" };
 
 export default function Investors() {
@@ -155,7 +155,7 @@ export default function Investors() {
                         </TableCell>
                         <TableCell className="tabular-nums">{i.phone_masked ?? "—"}</TableCell>
                         <TableCell>
-                          <StatusBadge tone={signInTone[i.sign_in]}>{signInLabels[i.sign_in]}</StatusBadge>
+                          <StatusBadge tone={toneFor("signIn", i.sign_in)}>{signInLabels[i.sign_in]}</StatusBadge>
                         </TableCell>
                         <TableCell className="text-right font-medium">
                           <Money value={BigInt(i.contributed) - BigInt(i.withdrawn)} />
@@ -191,45 +191,32 @@ export default function Investors() {
                 <div className="grid gap-4 sm:grid-cols-3">
                   <TextField label="Investor">
                     {fieldId => (
-                      <NativeSelect
+                      <Choice
                         id={fieldId}
                         name="accountId"
-                        className="w-full"
                         value={id}
                         disabled={busy}
-                        onChange={e => {
-                          setId(e.target.value);
+                        onValueChange={v => {
+                          setId(v);
                           touch();
                         }}
-                      >
-                        <NativeSelectOption value="">Tanlang</NativeSelectOption>
-                        {data.items.map(i => (
-                          <NativeSelectOption key={i.account_id} value={i.account_id}>
-                            {i.name}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
+                        options={data.items.map(i => ({ value: i.account_id, label: i.name }))}
+                      />
                     )}
                   </TextField>
                   <TextField label="Operatsiya">
                     {fieldId => (
-                      <NativeSelect
+                      <Choice
                         id={fieldId}
                         name="type"
-                        className="w-full"
                         value={type}
                         disabled={busy}
-                        onChange={e => {
-                          setType(e.target.value);
+                        onValueChange={v => {
+                          setType(v);
                           touch();
                         }}
-                      >
-                        {Object.entries(labels).map(([k, v]) => (
-                          <NativeSelectOption key={k} value={k}>
-                            {v}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
+                        options={Object.entries(labels).map(([k, v]) => ({ value: k, label: v }))}
+                      />
                     )}
                   </TextField>
                   <TextField

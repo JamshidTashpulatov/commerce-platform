@@ -6,16 +6,16 @@ import { Money, Notice, StatusBadge, formatDay } from "./kit";
 import type { CustomerRating } from "@/lib/customer-rating";
 import { staffFetch } from "@/lib/staff-client";
 import { cn } from "@/lib/utils";
+import { toneFor } from "@/lib/ui/status-tone";
 
 export type RatedCustomer = { id: string; name: string; phone_masked: string; has_passport: boolean; rating: CustomerRating };
 // One colour per level, always next to the letter and the name, so it reads without colour too.
-const levelTone = { "A+": "success", A: "info", B: "neutral", C: "warning", D: "danger" } as const;
 export const isRisky = (rating: CustomerRating) => rating.level?.key === "C" || rating.level?.key === "D";
 
 export function RatingBadge({ rating }: { rating: CustomerRating }) {
   if (!rating.level) return <StatusBadge tone="neutral">Yangi mijoz, tarix yo‘q</StatusBadge>;
   return (
-    <StatusBadge tone={levelTone[rating.level.key as keyof typeof levelTone] ?? "neutral"}>
+    <StatusBadge tone={toneFor("rating", rating.level.key)}>
       {rating.level.key} · {rating.level.name}
     </StatusBadge>
   );
@@ -28,7 +28,7 @@ export function RecentMarks({ rating }: { rating: CustomerRating }) {
   return (
     <ul aria-label="Oxirgi to‘lovlar" className="flex gap-1">
       {rating.recent.map(m => (
-        <li key={m.due} title={`${formatDay(m.due)}: ${markLabel[m.state]}${m.days ? ", " + m.days + " kun" : ""}`} className={cn("flex size-6 items-center justify-center rounded-md border", m.state === "on_time" ? "text-green-600" : m.state === "late" ? "text-orange-600" : "border-destructive/40 text-destructive")}>
+        <li key={m.due} title={`${formatDay(m.due)}: ${markLabel[m.state]}${m.days ? ", " + m.days + " kun" : ""}`} className={cn("flex size-6 items-center justify-center rounded-md border", m.state === "on_time" ? "border-success-border bg-success-soft text-success-foreground" : m.state === "late" ? "border-warning-border bg-warning-soft text-warning-foreground" : "border-danger-border bg-danger-soft text-danger-foreground")}>
           {m.state === "on_time" ? <CheckIcon aria-hidden="true" className="size-3.5" /> : m.state === "late" ? <ClockIcon aria-hidden="true" className="size-3.5" /> : <XIcon aria-hidden="true" className="size-3.5" />}
           <span className="sr-only">
             {formatDay(m.due)}: {markLabel[m.state]}
@@ -74,7 +74,7 @@ export function RatingDetails({ rating, warn }: { rating: CustomerRating; warn?:
           </div>
         </dl>
       )}
-      {warn && isRisky(rating) && <Notice>Bu mijozning to‘lov tarixi xavfli. Qaror sizda: tizim sotuvni to‘xtatmaydi, faqat ogohlantiradi.</Notice>}
+      {warn && isRisky(rating) && <Notice tone="warning">Bu mijozning to‘lov tarixi xavfli. Qaror sizda: tizim sotuvni to‘xtatmaydi, faqat ogohlantiradi.</Notice>}
     </div>
   );
 }

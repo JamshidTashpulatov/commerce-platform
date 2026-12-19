@@ -6,10 +6,10 @@ import { EmptyState, ErrorState, LoadingBlock, Money, Notice, PageHeader, Refres
 import { RatingBadge, RatingDetails, RecentMarks, type RatedCustomer } from "@/components/admin/customer-rating";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RATING } from "@/lib/customer-rating";
 import { staffFetch } from "@/lib/staff-client";
+import { Choice } from "@/components/admin/choice";
 
 type Data = { customers: RatedCustomer[]; truncated: boolean };
 const sorts = { overdue: "Muddati o‘tgan qarz bo‘yicha", score: "Ball bo‘yicha (pastdan)", debt: "Qolgan qarz bo‘yicha" } as const;
@@ -72,26 +72,12 @@ export default function Customers() {
             </TextField>
             <TextField label="Reyting">
               {id => (
-                <NativeSelect id={id} name="level" className="w-full" value={level} onChange={e => setLevel(e.target.value)}>
-                  <NativeSelectOption value="all">Barchasi</NativeSelectOption>
-                  {RATING.levels.map(l => (
-                    <NativeSelectOption key={l.key} value={l.key}>
-                      {l.key} · {l.name}
-                    </NativeSelectOption>
-                  ))}
-                  <NativeSelectOption value="new">Yangi mijoz, tarix yo‘q</NativeSelectOption>
-                </NativeSelect>
+                <Choice id={id} name="level" value={level} onValueChange={setLevel} options={[{ value: "all", label: "Barchasi" }, ...RATING.levels.map(l => ({ value: l.key, label: `${l.key} · ${l.name}` })), { value: "new", label: "Yangi mijoz, tarix yo‘q" }]} />
               )}
             </TextField>
             <TextField label="Tartib">
               {id => (
-                <NativeSelect id={id} name="sort" className="w-full" value={sort} onChange={e => setSort(e.target.value as keyof typeof sorts)}>
-                  {Object.entries(sorts).map(([k, v]) => (
-                    <NativeSelectOption key={k} value={k}>
-                      {v}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                <Choice id={id} name="sort" value={sort} onValueChange={v => setSort(v as keyof typeof sorts)} options={Object.entries(sorts).map(([k, v]) => ({ value: k, label: v }))} />
               )}
             </TextField>
           </div>
@@ -129,7 +115,7 @@ export default function Customers() {
                         <RecentMarks rating={c.rating} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <Money value={c.rating.overdueAmount} className={c.rating.overdueAmount !== "0" ? "font-medium text-destructive" : "text-muted-foreground"} />
+                        <Money value={c.rating.overdueAmount} className={c.rating.overdueAmount !== "0" ? "font-medium text-danger-foreground" : "text-muted-foreground"} />
                       </TableCell>
                       <TableCell className="hidden text-right sm:table-cell">
                         <Money value={c.rating.remainingDebt} />

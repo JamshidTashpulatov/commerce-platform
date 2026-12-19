@@ -56,7 +56,7 @@ export function CashbookReconciliation({ opening, groups }: Props) {
                       }}
                     />
                   </TableCell>
-                  <TableCell className="text-right">{diff === null ? "—" : <Money value={diff} className={diff === BigInt(0) ? undefined : "font-medium text-destructive"} />}</TableCell>
+                  <TableCell className="text-right">{diff === null ? "—" : <Money value={diff} className={diff === BigInt(0) ? undefined : "font-medium text-danger-foreground"} />}</TableCell>
                 </TableRow>
               );
             })}
