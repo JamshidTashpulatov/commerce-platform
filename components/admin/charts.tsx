@@ -13,9 +13,9 @@ export function compactSum(value: number) {
   const abs = Math.abs(value);
   const sign = value < 0 ? "−" : "";
   const trim = (n: number) => n.toFixed(1).replace(/\.0$/, "");
-  if (abs >= 1e9) return `${sign}$${trim(abs / 1e9)} mlrd`;
-  if (abs >= 1e6) return `${sign}$${trim(abs / 1e6)} mln`;
-  if (abs >= 1e3) return `${sign}$${trim(abs / 1e3)} ming`;
+  if (abs >= 1e9) return `${sign}$${trim(abs / 1e9)}\u00a0mlrd`;
+  if (abs >= 1e6) return `${sign}$${trim(abs / 1e6)}\u00a0mln`;
+  if (abs >= 1e3) return `${sign}$${trim(abs / 1e3)}\u00a0ming`;
   return `${sign}$${Math.round(abs)}`;
 }
 
@@ -34,10 +34,10 @@ export function MoneyBars({ data, xKey, series, label }: { data: Record<string, 
   const config: ChartConfig = Object.fromEntries(series.map(s => [s.key, { label: s.label, color: s.color }]));
   return (
     <ChartContainer config={config} className="aspect-auto h-64 w-full" role="img" aria-label={label}>
-      <BarChart accessibilityLayer data={data} margin={{ left: 4, right: 4, top: 8 }} barGap={2}>
+      <BarChart accessibilityLayer data={data} margin={{ left: 4, right: 4, top: 12 }} barGap={2}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey={xKey} tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
-        <YAxis tickLine={false} axisLine={false} width={64} tickFormatter={compactSum} />
+        <YAxis tickLine={false} axisLine={false} width={84} tickFormatter={compactSum} />
         <ChartTooltip cursor={{ fill: "var(--fill-1)" }} content={<ChartTooltipContent formatter={(value, name) => moneyRow(value, series.find(s => s.key === name)?.label ?? String(name), series.find(s => s.key === name)?.color ?? "currentColor")} />} />
         {series.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
         {series.map(s => (

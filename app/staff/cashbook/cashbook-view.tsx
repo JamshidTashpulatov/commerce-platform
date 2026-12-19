@@ -155,7 +155,7 @@ export function CashbookView({ period: initialPeriod, initial }: { period: Perio
                 <ReviewList reviews={reviews} showOrder onResolved={reload} />
               </FoldSection>
             )}
-            <FoldSection title="Manba hujjat bilan solishtirish" description="Daftar yoki Excel'dagi summalarni kiritib, farqni ko‘ring. Raqamlar saqlanmaydi.">
+            <FoldSection title="Manba hujjat bilan solishtirish" description="Daftar yoki Excel’dagi summalarni kiritib, farqni ko‘ring. Raqamlar saqlanmaydi.">
               <CashbookReconciliation key={data.from + data.to} opening={data.opening_uzs} groups={data.groups} />
             </FoldSection>
           </div>

@@ -3,7 +3,7 @@
 import { WrenchIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingBlock, Money, MoneyInput, Notice, RefreshButton, Section, Stat, StatGrid, SubmitButton, SummaryList, TableFrame, TextField, errorText, formatDay, tashkentToday } from "./kit";
+import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingBlock, Money, MoneyInput, Notice, RefreshButton, Section, Figure, Figures, SubmitButton, SummaryList, TableFrame, TextField, errorText, formatDay, tashkentToday } from "./kit";
 import { ReceiptCorrectionDialog } from "./receipt-correction";
 import { RecordBadge } from "./status";
 import { Button } from "@/components/ui/button";
@@ -220,11 +220,11 @@ export function OrderPayments({ endpoint, cancelled, onChanged, plain, part, tar
           {data.terms && (
             <>
 {!bare && (
-              <StatGrid className="xl:grid-cols-3">
-                <Stat label="Qayd etilgan tushum" value={<Money value={data.received_uzs} />} />
-                <Stat label="Umumiy qoldiq" value={<Money value={data.remaining_uzs ?? "0"} />} />
-                {data.terms.payment_type === "installment" && <Stat label="Boshlang‘ich to‘lov qoldig‘i" value={<Money value={cap} />} />}
-              </StatGrid>
+              <Figures>
+                <Figure label="Qayd etilgan tushum" value={<Money value={data.received_uzs} />} />
+                <Figure label="Umumiy qoldiq" value={<Money value={data.remaining_uzs ?? "0"} />} />
+                {data.terms.payment_type === "installment" && <Figure label="Boshlang‘ich to‘lov qoldig‘i" value={<Money value={cap} />} />}
+              </Figures>
               )}
               {!data.has_schedule && !cancelled && cap > BigInt(0) && (
                 <form

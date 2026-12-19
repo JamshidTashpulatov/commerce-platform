@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
-import { ChevronDownIcon, InboxIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeftIcon, ChevronDownIcon, InboxIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -14,7 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -60,23 +61,36 @@ export const formatSum = (value: string | bigint) => formatMoney(value);
 export const isAmount = (value: string) => new RegExp(`^[1-9][0-9]{0,${MONEY_MAX_DIGITS - 1}}$`).test(value);
 export const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
+/**
+ * Page title row: title left, actions right while they fit (they wrap under the title on a narrow
+ * phone), the description below. One primary action at most; refresh is an icon on phones.
+ */
 export function PageHeader({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0">
-        <h1 className="font-heading text-xl font-semibold tracking-tight text-balance">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>}
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <h1 className="min-w-0 font-heading text-xl font-semibold tracking-tight text-balance">{title}</h1>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {description && <p className="-mt-1 basis-full text-sm text-pretty text-muted-foreground"><span className="block max-w-2xl">{description}</span></p>}
     </div>
+  );
+}
+
+/** The one "back to the list" link above a record or a multi-step form; same place and weight everywhere. */
+export const backLinkClass = buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2 self-start text-muted-foreground" });
+export function BackLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className={backLinkClass}>
+      <ArrowLeftIcon data-icon="inline-start" />
+      {children}
+    </Link>
   );
 }
 
 export function RefreshButton({ onClick, busy, label = "Yangilash" }: { onClick: () => void; busy?: boolean; label?: string }) {
   return (
-    <Button type="button" variant="outline" onClick={onClick} disabled={busy}>
+    <Button type="button" variant="outline" onClick={onClick} disabled={busy} className="max-sm:w-8 max-sm:p-0">
       <RefreshCwIcon data-icon="inline-start" className={cn(busy && "animate-spin")} />
-      {label}
+      <span className="max-sm:sr-only">{label}</span>
     </Button>
   );
 }
@@ -96,28 +110,13 @@ export function Section({ title, description, action, children, className, plain
     );
   return (
     <section className={cn("flex flex-col gap-4 border-t pt-6", className)}>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <h2 className="font-heading text-base font-medium">{title}</h2>
-          {description && <p className="mt-1 max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>}
-        </div>
-        {action}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="min-w-0 font-heading text-base font-semibold">{title}</h2>
+        {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
+        {description && <p className="-mt-1 basis-full text-sm text-pretty text-muted-foreground"><span className="block max-w-2xl">{description}</span></p>}
       </div>
       {children}
     </section>
-  );
-}
-
-export function StatGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return <dl className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4", className)}>{children}</dl>;
-}
-export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: "default" | "danger" | "muted" }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border bg-card px-3 py-2.5">
-      <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className={cn("text-base font-semibold tabular-nums", tone === "danger" && "text-danger-foreground", tone === "muted" && "text-muted-foreground")}>{value}</dd>
-      {hint && <dd className="text-xs text-muted-foreground">{hint}</dd>}
-    </div>
   );
 }
 
@@ -178,7 +177,7 @@ export function Notice({ children, tone = "info", title, action }: { children: R
 
 export function EmptyState({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return (
-    <Empty className="border border-dashed py-8">
+    <Empty className="flex-none rounded-xl border border-dashed py-10">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <InboxIcon />
@@ -198,9 +197,10 @@ export function TableFrame({ children }: { children: ReactNode }) {
 
 /**
  * A status pill: soft tinted surface, text in the same hue. Pick the tone with `toneFor()` from
- * lib/ui/status-tone so one state looks the same on every screen. `dot` adds a solid leading dot.
+ * lib/ui/status-tone so one state looks the same on every screen. A solid leading dot is on by
+ * default so every status pill reads the same; pass `dot={false}` only for non-status labels.
  */
-export function StatusBadge({ tone = "neutral", dot, className, children }: { tone?: Tone; dot?: boolean; className?: string; children: ReactNode }) {
+export function StatusBadge({ tone = "neutral", dot = true, className, children }: { tone?: Tone; dot?: boolean; className?: string; children: ReactNode }) {
   return (
     <Badge variant={tone} dot={dot} className={className}>
       {children}
@@ -300,7 +300,7 @@ export function Figure({ label, value, hint, tone, className }: { label: string;
     <div className={cn("flex min-w-0 flex-col gap-0.5 bg-card px-4 py-3", className)}>
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
       <dd className={cn("text-lg font-semibold tracking-tight tabular-nums", tone === "success" && "text-success-foreground", tone === "danger" && "text-danger-foreground", tone === "warning" && "text-warning-foreground", tone === "muted" && "text-muted-foreground")}>{value}</dd>
-      {hint && <dd className="truncate text-xs text-muted-foreground">{hint}</dd>}
+      {hint && <dd className="text-xs text-pretty text-muted-foreground">{hint}</dd>}
     </div>
   );
 }

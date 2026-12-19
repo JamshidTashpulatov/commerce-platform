@@ -9,7 +9,7 @@ import { orderState } from "@/components/admin/order-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Segmented } from "@/components/admin/choice";
 import { requestLabels, sourceLabels, staffFetch, type StaffOrder } from "@/lib/staff-client";
 import { cn } from "@/lib/utils";
 
@@ -70,25 +70,8 @@ export default function StaffInbox() {
         </Link>
       </PageHeader>
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <Tabs
-          value={status || "all"}
-          onValueChange={value => {
-            setPages([]);
-            setStatus(value === "all" ? "" : String(value));
-          }}
-          className="max-w-full overflow-x-auto"
-        >
-          <TabsList aria-label="Holat bo‘yicha">
-            <TabsTrigger value="all">Barchasi</TabsTrigger>
-            {Object.entries(requestLabels).map(([key, label]) => (
-              <TabsTrigger key={key} value={key}>
-                {label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="relative w-full md:max-w-64">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 sm:max-w-sm sm:flex-1">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             type="search"
@@ -106,6 +89,17 @@ export default function StaffInbox() {
             }}
           />
         </div>
+        <Segmented
+          name="order-status"
+          aria-label="Holat bo‘yicha"
+          className="shrink-0 overflow-x-auto *:flex-none sm:w-auto"
+          value={status || "all"}
+          onValueChange={value => {
+            setPages([]);
+            setStatus(value === "all" ? "" : value);
+          }}
+          options={[{ value: "all", label: "Barchasi" }, ...Object.entries(requestLabels).map(([value, label]) => ({ value, label }))]}
+        />
       </div>
 
       {!data && loading ? (
