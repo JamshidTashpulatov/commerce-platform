@@ -30,10 +30,20 @@ Base: SortUI / shadcn components in `components/ui` (Base UI primitives, Tailwin
 
 ## Finance and reports (investors, fond hisoboti, kassa, sozlamalar)
 - **Key figures first.** `Figures` / `Figure` (kit): one framed strip with hairline dividers, number `text-lg` semibold tabular, label muted above, optional hint below. `tone` colours the number only when it means something: `success` money in or profit, `danger` overdue or negative, `muted` zero/inactive. Secondary numbers go in `DetailList` (label left, value right, dashed rule), never in more tiles.
-- **Advanced content folded away.** `Disclosure` (native details/summary, count badge): history tables, monthly breakdowns, reconciliation, closed reviews. The screen shows totals; detail is one click away.
+- **Advanced content folded away.** `FoldSection` (native details/summary, count badge): history tables, monthly breakdowns, reconciliation, closed reviews. The screen shows totals; detail is one click away.
 - **Phones get cards, not scrolling tables.** Render the table in `hidden sm:block` and the same rows as `CardList` / `CardListItem` (`sm:hidden`): title + meta on the left, the one key amount right-aligned.
 - **Report periods.** `PeriodPicker` (components/admin/period-picker.tsx): `Segmented` presets Bu oy / O‘tgan oy / Bu yil applied on tap, "Boshqa" reveals the two date fields.
 - **Money actions in a dialog with a review step.** `CapitalEntryDialog`: step 1 investor (`Choice`), operation (`Segmented`), amount; step 2 `SummaryList` with the single primary "Qaydni saqlash". One primary button per screen (e.g. "Kapital qaydi"); "Investor qo‘shish" is outline.
 - **Server-first data.** Finance pages are server components that read through `lib/server/finance-reports.ts` (`adminRead(fn)` checks owner/admin, returns null on failure) and hand the first data to a client view; the same functions back the API routes, so contracts stay identical. Later reloads go through the API with `AbortController`; independent reads use `Promise.allSettled` so one failure keeps the other on screen.
 - **Status badges** in lists use `dot` (`<StatusBadge dot tone={toneFor(...)}>`) for a quieter pill.
 - **Shell.** Sidebar groups Savdo / Katalog va ombor / Moliya; Sozlamalar sits in the footer above the account menu. Header shows a breadcrumb (`Investorlar › Investor`) on record pages.
+
+## Catalog and stock (PR redesign/catalog)
+- **Long editors become tabs, not one page.** `ProductEditor`: Asosiy · Rasmlar · Variantlar · Narx va qoldiq, one save for all. New records walk the tabs with a sticky footer (Ortga / Keyingi → final "…yaratish"); a tab blocks Next only for its own missing fields. Existing records: tabs are free, the footer holds Bekor qilish + Saqlash (disabled until something changes). A small red dot on a tab marks where a problem is.
+- **Validate late, not on arrival.** Fields turn red after a Next/Save attempt (or once the user typed into them), never on first paint. Forms use `noValidate`: our messages, not browser bubbles.
+- **Rarely used fields** go behind `Disclosure` (kit.tsx): a chevron row that says what is inside and, closed, what is set ("Model: iPhone 16 (avtomatik)").
+- **Publish state** is a `Segmented` (Qoralama / Saytda) next to the title, not a dropdown.
+- **Lists:** `SearchInput` (kit.tsx) + `Segmented` filter + `Choice` for long filters. Tables from `sm`, tappable cards below. Badges only for states that need attention (draft, out of stock, inactive); the normal state is quiet. Zero stock reads as warning-coloured text ("Tugagan").
+- **Stock changes** are entered as the operation people think in — Kirim (+n) / Chiqim (−n) / Sanoq (exact) — with one-tap reasons; the client converts to the absolute quantity the API expects.
+- **Segmented inline** (not full width): `className="w-auto shrink-0 *:flex-none"` so labels never truncate.
+- **Sticky footer:** `FormActions sticky` on short settings forms; status text on the left ("Saqlanmagan o‘zgarishlar"), one primary action on the right.

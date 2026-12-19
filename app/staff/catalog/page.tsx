@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ErrorState, InlineError, LoadingBlock, PageHeader, errorText } from "@/components/admin/kit";
@@ -22,25 +22,46 @@ function Catalog() {
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [nonce, setNonce] = useState(0);
+  const [editorTab, setEditorTab] = useState("basics");
+  const inflight = useRef<AbortController | null>(null);
 
+  // One read for the whole screen. A newer read (or leaving the page) aborts the older one so a stale answer never lands.
   const load = useCallback(async () => {
+    inflight.current?.abort();
+    const controller = new AbortController();
+    inflight.current = controller;
+    setLoading(true);
     setLoadError("");
     try {
-      setData(await staffFetch<Data>("/api/admin/catalog"));
+      const fresh = await staffFetch<Data>("/api/admin/catalog", "GET", undefined, controller.signal);
+      if (!controller.signal.aborted) setData(fresh);
     } catch (e) {
-      setData(null);
+      if (controller.signal.aborted) return;
       setLoadError(errorText(e, "Katalog yuklanmadi"));
     } finally {
-      setLoading(false);
+      if (inflight.current === controller) {
+        inflight.current = null;
+        setLoading(false);
+      }
     }
   }, []);
   useEffect(() => {
     void load();
+    return () => inflight.current?.abort();
   }, [load]);
-  const go = (p: string | null) => router.push(p ? pathname + "?p=" + encodeURIComponent(p) : pathname);
+  const go = (p: string | null) => {
+    setEditorTab("basics");
+    router.push(p ? pathname + "?p=" + encodeURIComponent(p) : pathname);
+  };
 
-  if (loading && !data) return <><PageHeader title="Mahsulotlar" /><LoadingBlock rows={6} label="Katalog yuklanmoqda" /></>;
-  if (!data) return <><PageHeader title="Mahsulotlar" /><ErrorState message={loadError || "Katalog yuklanmadi"} onRetry={() => void load()} /></>;
+  if (!data) {
+    return (
+      <>
+        <PageHeader title="Mahsulotlar" />
+        {loadError ? <ErrorState message={loadError} onRetry={() => void load()} /> : <LoadingBlock rows={6} label="Katalog yuklanmoqda" />}
+      </>
+    );
+  }
 
   const product = open && open !== "new" ? data.products.find(p => p.id === open) ?? null : null;
   if (open === "new" || product) {
@@ -53,6 +74,9 @@ function Catalog() {
         variants={product ? data.variants.filter(v => v.product_id === product.id) : []}
         categories={categories}
         modelsByCategory={category => [...new Set(data.products.filter(p => p.category === category).map(p => productModel(p.model, p.name)))].sort((a, b) => a.localeCompare(b))}
+        enabled={data.enabled}
+        initialTab={editorTab}
+        onTabChange={setEditorTab}
         onBack={() => go(null)}
         // "Bekor qilish": start again from what is stored.
         onDiscard={() => setNonce(n => n + 1)}
@@ -80,8 +104,8 @@ function Catalog() {
   }
   return (
     <>
-      <ProductList products={data.products} variants={data.variants} views={data.views} viewWindowDays={data.viewWindowDays} truncated={data.truncated} enabled={data.enabled} busy={busy} onRefresh={() => void load()} onOpen={id => go(id)} onCreate={() => go("new")} onPublish={(p, published) => void publish(p, published)} />
-      <InlineError message={error} />
+      <InlineError message={error || loadError} />
+      <ProductList products={data.products} variants={data.variants} views={data.views} viewWindowDays={data.viewWindowDays} truncated={data.truncated} enabled={data.enabled} busy={busy} loading={loading} onRefresh={() => void load()} onOpen={id => go(id)} onCreate={() => go("new")} onPublish={(p, published) => void publish(p, published)} />
     </>
   );
 }

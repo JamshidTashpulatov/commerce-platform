@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, useId, type ReactNode } from "react";
-import { ChevronDownIcon, InboxIcon, RefreshCwIcon } from "lucide-react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { ChevronDownIcon, InboxIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -323,7 +323,7 @@ export function DetailList({ rows, className }: { rows: [string, ReactNode][]; c
  * Advanced or rarely needed content folded away (native details/summary: keyboard and screen
  * readers work without script). `count` shows how many items are inside.
  */
-export function Disclosure({ title, description, count, defaultOpen, children, className }: { title: string; description?: string; count?: number; defaultOpen?: boolean; children: ReactNode; className?: string }) {
+export function FoldSection({ title, description, count, defaultOpen, children, className }: { title: string; description?: string; count?: number; defaultOpen?: boolean; children: ReactNode; className?: string }) {
   return (
     <details open={defaultOpen} className={cn("group/disclosure rounded-xl border", className)}>
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3 outline-none select-none hover:bg-fill-1 focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
@@ -369,5 +369,36 @@ export function CardListItem({ title, meta, value, valueHint, children }: { titl
       </div>
       {children}
     </li>
+  );
+}
+
+/**
+ * Advanced or rarely needed fields, folded away until asked for. The summary says what is inside
+ * (and, closed, what is set), so nothing is hidden by surprise.
+ */
+export function Disclosure({ title, summary, defaultOpen = false, children, className }: { title: string; summary?: ReactNode; defaultOpen?: boolean; children: ReactNode; className?: string }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const id = useId();
+  return (
+    <div className={cn("flex flex-col gap-4", className)}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)} className="group flex w-full items-center gap-2 rounded-md py-1 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
+        <ChevronDownIcon aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out motion-reduce:transition-none", !open && "-rotate-90")} />
+        <span>{title}</span>
+        {summary && !open && <span className="min-w-0 truncate font-normal text-muted-foreground">{summary}</span>}
+      </button>
+      <div id={id} hidden={!open} className="flex flex-col gap-4 pl-6">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** List search: magnifier inside the field, `type=search` so Esc clears it. */
+export function SearchInput({ value, onChange, placeholder, "aria-label": label, className }: { value: string; onChange: (value: string) => void; placeholder?: string; "aria-label": string; className?: string }) {
+  return (
+    <div className={cn("relative min-w-0", className)}>
+      <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input type="search" name="search" autoComplete="off" aria-label={label} placeholder={placeholder} className="pl-8" value={value} onChange={e => onChange(e.target.value)} />
+    </div>
   );
 }

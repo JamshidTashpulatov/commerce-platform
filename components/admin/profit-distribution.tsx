@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { CardList, CardListItem, Disclosure, EmptyState, Figure, Figures, InlineError, MoneyCents, Notice, Section, TableFrame, errorText, formatStamp } from "./kit";
+import { CardList, CardListItem, FoldSection, EmptyState, Figure, Figures, InlineError, MoneyCents, Notice, Section, TableFrame, errorText, formatStamp } from "./kit";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -103,7 +103,7 @@ export function ProfitDistribution({ data, onChanged }: { data: ProfitDistributi
         <PeopleList title="Investorlar foydasi" rows={data.investors.map(i => ({ id: i.account_id, name: i.name, value: i.cents }))} empty={<EmptyState title="Hozircha taqsimlangan foyda yo‘q" />} />
       </div>
       {data.history.length > 0 ? (
-        <Disclosure title="Taqsimot tarixi" description="Har bir to‘lov bo‘yicha kimga qancha yozilgani." count={data.history.length}>
+        <FoldSection title="Taqsimot tarixi" description="Har bir to‘lov bo‘yicha kimga qancha yozilgani." count={data.history.length}>
           <div className="hidden sm:block">
             <TableFrame>
               <Table>
@@ -174,7 +174,7 @@ export function ProfitDistribution({ data, onChanged }: { data: ProfitDistributi
             ))}
           </CardList>
           {data.truncated && <Notice>Oxirgi 200 ta to‘lov ko‘rsatilmoqda. Jami summalar barchasini qamrab oladi.</Notice>}
-        </Disclosure>
+        </FoldSection>
       ) : (
         <EmptyState title="Hozircha taqsimot yo‘q" description="Birinchi to‘lov qayd etilganda bu yerda ko‘rinadi." />
       )}

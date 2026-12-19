@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { MoneyBars, chartColors } from "@/components/admin/charts";
 import { CashbookReconciliation } from "@/components/admin/cashbook-reconciliation";
 import { PeriodPicker, type Period } from "@/components/admin/period-picker";
-import { CardList, CardListItem, Disclosure, EmptyState, ErrorState, Figure, Figures, LoadingBlock, Money, Notice, PageHeader, Section, TableFrame, errorText, formatDay } from "@/components/admin/kit";
+import { CardList, CardListItem, FoldSection, EmptyState, ErrorState, Figure, Figures, LoadingBlock, Money, Notice, PageHeader, Section, TableFrame, errorText, formatDay } from "@/components/admin/kit";
 import { ReviewList, type ReceiptReview } from "@/components/admin/reviews";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { staffFetch } from "@/lib/staff-client";
@@ -151,13 +151,13 @@ export function CashbookView({ period: initialPeriod, initial }: { period: Perio
 
           <div className="flex flex-col gap-3">
             {openReviews === 0 && reviews.length > 0 && (
-              <Disclosure title="Yopilgan tafovutlar" description="Shu davrda yopilgan to‘lov tafovutlari." count={reviews.length}>
+              <FoldSection title="Yopilgan tafovutlar" description="Shu davrda yopilgan to‘lov tafovutlari." count={reviews.length}>
                 <ReviewList reviews={reviews} showOrder onResolved={reload} />
-              </Disclosure>
+              </FoldSection>
             )}
-            <Disclosure title="Manba hujjat bilan solishtirish" description="Daftar yoki Excel'dagi summalarni kiritib, farqni ko‘ring. Raqamlar saqlanmaydi.">
+            <FoldSection title="Manba hujjat bilan solishtirish" description="Daftar yoki Excel'dagi summalarni kiritib, farqni ko‘ring. Raqamlar saqlanmaydi.">
               <CashbookReconciliation key={data.from + data.to} opening={data.opening_uzs} groups={data.groups} />
-            </Disclosure>
+            </FoldSection>
           </div>
         </div>
       ) : null}

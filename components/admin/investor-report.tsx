@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { MoneyBars, chartColors } from "./charts";
 import { PeriodPicker, presetPeriod, type Period } from "./period-picker";
-import { CardList, CardListItem, Disclosure, EmptyState, ErrorState, Figure, Figures, LoadingBlock, Money, MoneyCents, Notice, TableFrame, errorText, formatStamp } from "./kit";
+import { CardList, CardListItem, FoldSection, EmptyState, ErrorState, Figure, Figures, LoadingBlock, Money, MoneyCents, Notice, TableFrame, errorText, formatStamp } from "./kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { staffFetch } from "@/lib/staff-client";
 
@@ -68,7 +68,7 @@ export function InvestorReport({ accountId }: { accountId?: string }) {
                   { key: "withdrawn", label: "Yechilgan", color: chartColors[3] },
                 ]}
               />
-              <Disclosure title="Oylik kesim" count={data.months.length}>
+              <FoldSection title="Oylik kesim" count={data.months.length}>
                 <div className="hidden sm:block">
                   <TableFrame>
                     <Table>
@@ -123,13 +123,13 @@ export function InvestorReport({ accountId }: { accountId?: string }) {
                     />
                   ))}
                 </CardList>
-              </Disclosure>
+              </FoldSection>
             </>
           ) : (
             <EmptyState title="Tanlangan davrda qaydlar yo‘q" />
           )}
           {data.entries.length > 0 && (
-            <Disclosure title="Operatsiyalar tarixi" count={data.entries.length}>
+            <FoldSection title="Operatsiyalar tarixi" count={data.entries.length}>
               <ul className="flex flex-col divide-y text-sm">
                 {data.entries.map(r => (
                   <li key={r.id + r.event_type} className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
@@ -142,7 +142,7 @@ export function InvestorReport({ accountId }: { accountId?: string }) {
                 ))}
               </ul>
               {data.truncated && <Notice>Oxirgi 200 ta qayd ko‘rsatilmoqda. Torroq davr tanlang. Oylik jami barcha qaydlarni qamrab oladi.</Notice>}
-            </Disclosure>
+            </FoldSection>
           )}
           <p className="text-xs text-muted-foreground">Foyda har bir to‘lovdan tizim tomonidan o‘zi hisoblanadi: 15% ajratmalardan keyin, investor tarifi bo‘yicha.</p>
         </div>
