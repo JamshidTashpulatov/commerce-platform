@@ -27,3 +27,13 @@ Base: SortUI / shadcn components in `components/ui` (Base UI primitives, Tailwin
 ## Loading
 - Client reads pass an `AbortSignal` (`staffFetch(url, "GET", undefined, signal)`) and abort on cleanup; independent reads run in `Promise.all`, never one after another.
 - First load shows a skeleton; later reloads keep the current content on screen (dimmed, `aria-busy`) so nothing jumps.
+
+## Catalog and stock (PR redesign/catalog)
+- **Long editors become tabs, not one page.** `ProductEditor`: Asosiy · Rasmlar · Variantlar · Narx va qoldiq, one save for all. New records walk the tabs with a sticky footer (Ortga / Keyingi → final "…yaratish"); a tab blocks Next only for its own missing fields. Existing records: tabs are free, the footer holds Bekor qilish + Saqlash (disabled until something changes). A small red dot on a tab marks where a problem is.
+- **Validate late, not on arrival.** Fields turn red after a Next/Save attempt (or once the user typed into them), never on first paint. Forms use `noValidate`: our messages, not browser bubbles.
+- **Rarely used fields** go behind `Disclosure` (kit.tsx): a chevron row that says what is inside and, closed, what is set ("Model: iPhone 16 (avtomatik)").
+- **Publish state** is a `Segmented` (Qoralama / Saytda) next to the title, not a dropdown.
+- **Lists:** `SearchInput` (kit.tsx) + `Segmented` filter + `Choice` for long filters. Tables from `sm`, tappable cards below. Badges only for states that need attention (draft, out of stock, inactive); the normal state is quiet. Zero stock reads as warning-coloured text ("Tugagan").
+- **Stock changes** are entered as the operation people think in — Kirim (+n) / Chiqim (−n) / Sanoq (exact) — with one-tap reasons; the client converts to the absolute quantity the API expects.
+- **Segmented inline** (not full width): `className="w-auto shrink-0 *:flex-none"` so labels never truncate.
+- **Sticky footer:** `FormActions sticky` on short settings forms; status text on the left ("Saqlanmagan o‘zgarishlar"), one primary action on the right.
