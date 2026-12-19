@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CardList, CardListItem, ErrorState, Money, RefreshButton, Section, TableFrame, errorText } from "@/components/admin/kit";
+import { CardList, CardListItem, Money, RefreshButton, Section, TableFrame, errorText } from "@/components/admin/kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { staffFetch } from "@/lib/staff-client";
 
@@ -18,6 +18,7 @@ export function PeerPortfolios() {
     try {
       setData(await staffFetch<{ enabled: boolean; items: Peer[] }>("/api/investor/portfolios"));
     } catch (e) {
+      setData(null);
       setError(errorText(e, "Portfoliolar yuklanmadi"));
     } finally {
       setBusy(false);
@@ -32,8 +33,8 @@ export function PeerPortfolios() {
     return () => document.removeEventListener("visibilitychange", visible);
   }, [load]);
 
-  if (error) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!data?.enabled) return null;
+  // As before the redesign: a failed read (outage, lapsed session) hides the section instead of showing an error card.
+  if (error || !data?.enabled) return null;
   return (
     <Section title="Boshqa investorlar" description="Faqat ko‘rish uchun. Faqat tasdiqlangan boshlang‘ich qaytimlar hisobga olingan." action={<RefreshButton busy={busy} onClick={() => void load()} />}>
       {data.items.length ? (

@@ -39,7 +39,7 @@ export default function InvestorPage() {
   }, [load]);
 
   const principal = data ? BigInt(data.contributions_uzs) - BigInt(data.withdrawals_uzs) : BigInt(0);
-  const profit = data ? BigInt(data.received_profit_cents) + BigInt(data.company_share_cents) : BigInt(0);
+  const profit = data ? BigInt(data.received_profit_cents) : BigInt(0);
   return (
     <div data-ui="shadcn" data-ui-size="m" className="min-h-svh bg-card">
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6">
@@ -68,7 +68,7 @@ export default function InvestorPage() {
             {error && <ErrorState message={error} onRetry={() => void load()} />}
             <Figures>
               <Figure label="Joriy asosiy kapital" value={<Money value={principal} />} />
-              <Figure label="Foyda" value={<MoneyCents value={profit} />} tone={profit > BigInt(0) ? "success" : undefined} hint={data.company_share_cents !== "0" ? <>Kompaniya ulushidan <MoneyCents value={data.company_share_cents} /></> : undefined} />
+              <Figure label="Foyda" value={<MoneyCents value={profit} />} tone={profit > BigInt(0) ? "success" : undefined} hint={data.company_share_cents !== "0" ? <>Bundan tashqari kompaniya ulushidan <MoneyCents value={data.company_share_cents} /></> : undefined} />
               <Figure label="Aylanmada" value={<Money value={data.outstanding_uzs} />} />
               <Figure label="Bo‘sh kapital" value={<Money value={data.available_uzs} />} />
             </Figures>

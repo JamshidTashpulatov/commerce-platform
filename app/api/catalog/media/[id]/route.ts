@@ -8,7 +8,8 @@ const missing=()=>NextResponse.json({error:"Rasm topilmadi"},{status:404,headers
 // Bytes never change for an id (uploads are deduplicated by content hash), so an
 // image the storefront shows can be kept by browsers and Vercel's CDN. Once it is
 // unpublished it stays reachable by its URL until the cached copy expires.
-const publicCache="public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400";
+// Kept short so an unpublished or removed image stops being served within about an hour.
+const publicCache="public, max-age=300, s-maxage=3600, stale-while-revalidate=600";
 export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}){
  try{
  const {id}=await params;if(!isUuid(id))return missing();
