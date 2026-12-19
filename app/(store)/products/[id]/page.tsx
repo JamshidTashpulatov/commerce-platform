@@ -11,7 +11,8 @@ import {pageMeta,snippet} from "../../../../lib/server/seo";
 import {checkoutEnabled} from "../../../../lib/server/checkout";
 import {telegramLoginState} from "../../../../lib/server/telegram-login-config";
 import {catalogHref,splitDescription} from "../../../../lib/storefront";
-import {formatFrom,formatMoney} from "../../../../lib/money";
+import {CURRENCY,formatFrom,formatMoney} from "../../../../lib/money";
+import {siteOrigin} from "../../../../lib/server/site";
 
 export const dynamic="force-dynamic";
 const load=cache(async(id:string)=>{try{return await getProduct(id);}catch{return undefined;}});
@@ -38,7 +39,15 @@ export default async function ProductPage({params}:{params:Promise<{id:string}>}
   const about=splitDescription(product.description);
   // The option pickers already list the configurations; repeat them only when there are none.
   const config=product.groups.length?[]:about.config;
+  const url=siteOrigin()+"/products/"+product.id;
+  const prices=product.skus.map(s=>Number(s.price)).filter(Number.isFinite);
+  const jsonLd={"@context":"https://schema.org","@type":"Product",name:product.name,category:product.category,url,
+    ...(about.body?{description:about.body.slice(0,500)}:{}),
+    ...(product.image?{image:new URL(product.image,siteOrigin()).toString()}:{}),
+    offers:{"@type":"AggregateOffer",priceCurrency:CURRENCY.code,lowPrice:Math.min(...prices),highPrice:Math.max(...prices),offerCount:product.skus.length,
+      availability:product.inStock?"https://schema.org/InStock":"https://schema.org/OutOfStock",url}};
   return <div className={wrap+" pb-16"}>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd).replace(/</g,"\\u003c")}}/>
     <header className="flex flex-col gap-2 pt-8 pb-8 tablet:pt-14 tablet:pb-12">
       <Link className="self-start text-sm text-sf-link hover:underline" href={catalogHref(product.category)}>{product.category}</Link>
       <h1 className="text-[32px] leading-[1.125] font-semibold tracking-[0.004em] tablet:text-5xl tablet:leading-[1.08] tablet:tracking-[-0.003em]">{product.name}</h1>
