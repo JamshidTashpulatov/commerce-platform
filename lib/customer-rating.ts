@@ -105,7 +105,10 @@ export function rateCustomer(contracts: readonly RatingContract[], today: string
         marks.push({ due: row.due, state: "late", days });
       }
     }
-    if (contract.status === "settled") contractWorst <= RATING.closedWellWithinDays ? closedWell++ : closedLate++;
+    if (contract.status === "settled") {
+      if (contractWorst <= RATING.closedWellWithinDays) closedWell++;
+      else closedLate++;
+    }
   }
   marks.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
   const base = {

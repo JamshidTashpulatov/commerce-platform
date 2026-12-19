@@ -1,5 +1,6 @@
 import "server-only";
 import sharp from "sharp";
+import {unstable_cache} from "next/cache";
 import {variantImage,type OptionGroup,type OptionSelection} from "../catalog-options";
 import {approvedImageUrl,localMediaId} from "./catalog-media";
 import {database,configuredStoreId} from "./db";
@@ -83,35 +84,42 @@ export async function getProduct(id:string):Promise<StoreProductDetail|null>{
 }
 
 // The background colour along an image's edges, so a tile can extend the
-// photo seamlessly. Media content never changes for an id, so cache forever.
+// photo seamlessly. Media content never changes for an id, so cache forever:
+// in memory per instance, and in Next's data cache across instances, so a cold
+// instance does not read every product photo from the database to render a page.
 const tones=new Map<string,Tone|null>();
 export async function imageTone(url:string|null):Promise<Tone|null>{
   const id=url?localMediaId(url):null;
   if(!id)return null;
   if(tones.has(id))return tones.get(id)!;
-  let tone:Tone|null=null;
-  try{
-    const r=await database().query("SELECT image_bytes FROM catalog_media WHERE store_id=$1 AND id=$2",[configuredStoreId(),id]);
-    // A transparent cut-out has no background to match: the tile keeps its own
-    // colour. (removeAlpha would read the hidden black under clear pixels.)
-    if(r.rowCount&&await hasClearEdge(r.rows[0].image_bytes as Buffer))tone=null;
-    else if(r.rowCount){
-      const {data,info}=await sharp(r.rows[0].image_bytes as Buffer).resize(32,18,{fit:"fill"}).removeAlpha().raw().toBuffer({resolveWithObject:true});
-      // Sample the top edge and the upper half of both sides: that is where the
-      // photo meets the tile. A busy edge has no single colour, so skip it.
-      const px:number[][]=[];
-      for(let y=0;y<info.height/2;y++)for(let x=0;x<info.width;x++){
-        if(y>0&&x>0&&x<info.width-1)continue;
-        const i=(y*info.width+x)*3;px.push([data[i],data[i+1],data[i+2]]);
-      }
-      const [red,green,blue]=[0,1,2].map(c=>Math.round(px.reduce((s,p)=>s+p[c],0)/px.length));
-      const spread=Math.sqrt(px.reduce((s,p)=>s+(p[0]-red)**2+(p[1]-green)**2+(p[2]-blue)**2,0)/px.length);
-      if(spread<=24)tone={background:`rgb(${red},${green},${blue})`,dark:(0.2126*red+0.7152*green+0.0722*blue)<140};
-    }
-  }catch{tone=null;}
+  let tone:Tone|null;
+  try{tone=await sharedTone(configuredStoreId(),id);}catch{tone=await computeTone(configuredStoreId(),id);}
   if(tones.size>2000)tones.clear();
   tones.set(id,tone);
   return tone;
+}
+// A read failure is thrown so that it is not cached; a missing image caches as null.
+const sharedTone=unstable_cache(async(store:string,id:string)=>computeTone(store,id,true),["image-tone-v1"],{revalidate:false});
+
+async function computeTone(store:string,id:string,throwOnError=false):Promise<Tone|null>{
+  try{
+    const r=await database().query("SELECT image_bytes FROM catalog_media WHERE store_id=$1 AND id=$2",[store,id]);
+    if(!r.rowCount)return null;
+    // A transparent cut-out has no background to match: the tile keeps its own
+    // colour. (removeAlpha would read the hidden black under clear pixels.)
+    if(await hasClearEdge(r.rows[0].image_bytes as Buffer))return null;
+    const {data,info}=await sharp(r.rows[0].image_bytes as Buffer).resize(32,18,{fit:"fill"}).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    // Sample the top edge and the upper half of both sides: that is where the
+    // photo meets the tile. A busy edge has no single colour, so skip it.
+    const px:number[][]=[];
+    for(let y=0;y<info.height/2;y++)for(let x=0;x<info.width;x++){
+      if(y>0&&x>0&&x<info.width-1)continue;
+      const i=(y*info.width+x)*3;px.push([data[i],data[i+1],data[i+2]]);
+    }
+    const [red,green,blue]=[0,1,2].map(c=>Math.round(px.reduce((s,p)=>s+p[c],0)/px.length));
+    const spread=Math.sqrt(px.reduce((s,p)=>s+(p[0]-red)**2+(p[1]-green)**2+(p[2]-blue)**2,0)/px.length);
+    return spread<=24?{background:`rgb(${red},${green},${blue})`,dark:(0.2126*red+0.7152*green+0.0722*blue)<140}:null;
+  }catch(error){if(throwOnError)throw error;return null;}
 }
 
 async function hasClearEdge(bytes:Buffer):Promise<boolean>{

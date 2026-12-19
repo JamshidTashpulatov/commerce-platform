@@ -30,8 +30,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund --ignore-scripts
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm run build
       - run: npm test
       - name: Verify PostgreSQL schema
@@ -70,20 +71,10 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:3100/ >/dev/null
+          # Every integration file runs, one at a time: they share one store,
+          # which staff-api creates on an empty database, so it goes first.
           node --test tests/staff-api.integration.mjs
-          node --test tests/investor-allocation.integration.mjs
-          node --test tests/initial-return.integration.mjs
-          node --test tests/investor-funding-rules.integration.mjs
-          node --test tests/customer-rating.integration.mjs
-          node --test tests/buyer-step.integration.mjs
-          node --test tests/checkout.integration.mjs
-          node --test tests/monthly-overpayment.integration.mjs
-          node --test tests/website-order.integration.mjs
-          node --test tests/optional-initial.integration.mjs
-          node --test tests/investor-phone.integration.mjs
-          node --test tests/order-overview.integration.mjs
-          node --test tests/catalog-attributes.integration.mjs
-          node --test tests/catalog-save.integration.mjs
-          node --test tests/home.integration.mjs
-          node --test tests/profit-distribution.integration.mjs
+          for file in tests/*.integration.mjs; do
+            [ "$file" = tests/staff-api.integration.mjs ] || node --test "$file"
+          done
           node --test tests/workspace.browser.mjs
