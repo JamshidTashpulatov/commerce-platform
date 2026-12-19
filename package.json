@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "lint": "oxlint"
   },
   "engines": {
     "node": ">=20.9.0"
@@ -38,6 +39,7 @@
     "@types/pg": "^8.15.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "oxlint": "^1.98.0",
     "playwright": "^1.65.1",
     "typescript": "^5.9.0"
   }

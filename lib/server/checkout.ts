@@ -18,6 +18,7 @@ export type CheckoutResult=
   |{status:201|200;body:{reference:string;orders:number;total:string;repeated?:boolean}}
   |{status:400|403|409|429|503;body:{error:string;code?:string;lines?:QuotedLine[]}};
 
+// oxlint-disable-next-line no-control-regex -- strips control characters on purpose
 const clean=(v:unknown,max:number)=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max+1):"";
 
 /** Validate an untrusted checkout body. Returns null when anything is off. */

@@ -33,7 +33,7 @@ test("rejects tokens with the wrong signer, issuer, audience, expiry, nonce or s
   assert.equal(verifyIdToken(token(base,{kid:"unknown"}),[jwk],"123456789",{now}),null);
   assert.equal(verifyIdToken(token(base,{alg:"HS256"}),[jwk],"123456789",{now}),null);
   assert.equal(verifyIdToken(token({...base,id:undefined,sub:"not-a-number"}),[jwk],"123456789",{now}),null);
-  const [h,b,s]=token(base).split(".");
+  const [h,,s]=token(base).split(".");
   assert.equal(verifyIdToken([h,b64({...base,id:1}),s].join("."),[jwk],"123456789",{now}),null);
   assert.equal(verifyIdToken("a.b",[jwk],"123456789",{now}),null);
 });
