@@ -290,6 +290,7 @@ export default function Inventory() {
                       name="quantity"
                       inputMode="numeric"
                       autoComplete="off"
+                      // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus moves here only after the user opens this field on purpose
                       autoFocus
                       size="lg"
                       className="text-base tabular-nums"

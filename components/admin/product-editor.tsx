@@ -333,6 +333,7 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
               aria-label="Yangi turkum"
               placeholder="Masalan, iPhone"
               maxLength={80}
+              // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus moves here only after the user opens this field on purpose
               autoFocus={addingCategory}
               value={newCategory}
               disabled={locked}
