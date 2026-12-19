@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useId, type ReactNode } from "react";
-import { InboxIcon, RefreshCwIcon } from "lucide-react";
+import { ChevronDownIcon, InboxIcon, RefreshCwIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -285,5 +285,89 @@ export function SummaryList({ rows }: { rows: [string, ReactNode][] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/**
+ * Key figures that should read at a glance: one framed strip, hairline dividers, the number large
+ * and the label muted. `tone` colours the number only when it means something (overdue, negative).
+ */
+export function Figures({ children, className }: { children: ReactNode; className?: string }) {
+  return <dl className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none", className)}>{children}</dl>;
+}
+export function Figure({ label, value, hint, tone, className }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "success" | "danger" | "warning" | "muted"; className?: string }) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-0.5 bg-card px-4 py-3", className)}>
+      <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+      <dd className={cn("text-lg font-semibold tracking-tight tabular-nums", tone === "success" && "text-success-foreground", tone === "danger" && "text-danger-foreground", tone === "warning" && "text-warning-foreground", tone === "muted" && "text-muted-foreground")}>{value}</dd>
+      {hint && <dd className="truncate text-xs text-muted-foreground">{hint}</dd>}
+    </div>
+  );
+}
+
+/** Label/value pairs in a quiet two-column list (secondary numbers under the key figures). */
+export function DetailList({ rows, className }: { rows: [string, ReactNode][]; className?: string }) {
+  return (
+    <dl className={cn("grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2", className)}>
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex items-baseline justify-between gap-4 border-b border-dashed pb-2">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="font-medium tabular-nums">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Advanced or rarely needed content folded away (native details/summary: keyboard and screen
+ * readers work without script). `count` shows how many items are inside.
+ */
+export function Disclosure({ title, description, count, defaultOpen, children, className }: { title: string; description?: string; count?: number; defaultOpen?: boolean; children: ReactNode; className?: string }) {
+  return (
+    <details open={defaultOpen} className={cn("group/disclosure rounded-xl border", className)}>
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3 outline-none select-none hover:bg-fill-1 focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 text-sm font-medium">
+            {title}
+            {count !== undefined && <Badge variant="neutral">{count}</Badge>}
+          </span>
+          {description && <span className="mt-0.5 block text-xs text-pretty text-muted-foreground">{description}</span>}
+        </span>
+        <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open/disclosure:rotate-180" />
+      </summary>
+      <div className="flex flex-col gap-4 border-t px-4 py-4">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * Phone layout for a table: the same rows as a list of compact cards. Render the table inside
+ * `hidden sm:block` and this list with `sm:hidden` (both are in the DOM; only one is visible).
+ */
+export function CardList({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
+  return (
+    <ul aria-label={label} className={cn("flex flex-col divide-y overflow-hidden rounded-xl border sm:hidden", className)}>
+      {children}
+    </ul>
+  );
+}
+export function CardListItem({ title, meta, value, valueHint, children }: { title: ReactNode; meta?: ReactNode; value?: ReactNode; valueHint?: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="relative flex flex-col gap-2 px-3 py-3 has-[a:hover]:bg-fill-1">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="truncate text-sm font-medium">{title}</div>
+          {meta && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">{meta}</div>}
+        </div>
+        {value !== undefined && (
+          <div className="flex shrink-0 flex-col items-end gap-0.5">
+            <div className="text-sm font-semibold tabular-nums">{value}</div>
+            {valueHint && <div className="text-xs text-muted-foreground tabular-nums">{valueHint}</div>}
+          </div>
+        )}
+      </div>
+      {children}
+    </li>
   );
 }

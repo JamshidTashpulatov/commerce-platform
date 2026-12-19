@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   BanknoteIcon,
   BoxesIcon,
@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -52,9 +53,10 @@ import { RoleProvider, isAdminRole, roleLabels, type StaffRole } from "./kit";
 type NavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean; match?: string[] };
 type NavGroup = { label: string; adminOnly?: boolean; items: NavItem[] };
 
+// Three task groups; Settings sits in the footer next to the account, away from daily work.
 const groups: NavGroup[] = [
   {
-    label: "Buyurtmalar",
+    label: "Savdo",
     items: [
       { href: "/staff", label: "Buyurtmalar", icon: ShoppingBagIcon, exact: true, match: ["/staff/orders"] },
       { href: "/staff/new", label: "Yangi buyurtma", icon: PlusCircleIcon },
@@ -66,22 +68,22 @@ const groups: NavGroup[] = [
     adminOnly: true,
     items: [
       { href: "/staff/catalog", label: "Mahsulotlar", icon: PackageIcon },
+      { href: "/staff/inventory", label: "Ombor", icon: BoxesIcon },
       { href: "/staff/banner", label: "Bosh sahifa banneri", icon: ImageIcon },
       { href: "/staff/home", label: "Bosh sahifa mahsulotlari", icon: LayoutGridIcon },
-      { href: "/staff/inventory", label: "Ombor", icon: BoxesIcon },
     ],
   },
-  { label: "Investorlar", adminOnly: true, items: [{ href: "/staff/investors", label: "Investorlar", icon: HandCoinsIcon }] },
   {
     label: "Moliya",
     adminOnly: true,
     items: [
+      { href: "/staff/investors", label: "Investorlar", icon: HandCoinsIcon },
       { href: "/staff/finance", label: "Fond hisoboti", icon: LandmarkIcon },
       { href: "/staff/cashbook", label: "Kassa", icon: BanknoteIcon },
     ],
   },
-  { label: "Tizim", adminOnly: true, items: [{ href: "/staff/settings", label: "Sozlamalar", icon: SettingsIcon }] },
 ];
+const settingsItem: NavItem = { href: "/staff/settings", label: "Sozlamalar", icon: SettingsIcon };
 
 function isActive(pathname: string, item: NavItem) {
   if (pathname === item.href) return true;
@@ -89,9 +91,21 @@ function isActive(pathname: string, item: NavItem) {
   return !!item.match?.some(prefix => pathname.startsWith(prefix));
 }
 
-function Navigation({ role }: { role: StaffRole }) {
+function NavLink({ item }: { item: NavItem }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
+  const active = isActive(pathname, item);
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton isActive={active} tooltip={item.label} render={<Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)} />}>
+        <item.icon />
+        <span>{item.label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+function Navigation({ role }: { role: StaffRole }) {
   const visible = groups.filter(g => !g.adminOnly || isAdminRole(role));
   return (
     <>
@@ -100,17 +114,9 @@ function Navigation({ role }: { role: StaffRole }) {
           <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {group.items.map(item => {
-                const active = isActive(pathname, item);
-                return (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton isActive={active} tooltip={item.label} render={<Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)} />}>
-                      <item.icon />
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
+              {group.items.map(item => (
+                <NavLink key={item.href} item={item} />
+              ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -171,15 +177,32 @@ function AccountMenu({ role }: { role: StaffRole }) {
   );
 }
 
-function currentTitle(pathname: string) {
-  if (pathname.startsWith("/staff/orders/")) return "Buyurtma";
-  if (pathname.startsWith("/staff/investors/")) return "Investor";
-  for (const group of groups) for (const item of group.items) if (pathname === item.href) return item.label;
-  return "Ish maydoni";
+/** Header trail: the section, then the record when one is open (Investorlar › Investor). */
+function crumbsFor(pathname: string): { label: string; href?: string }[] {
+  if (pathname.startsWith("/staff/orders/")) return [{ label: "Buyurtmalar", href: "/staff" }, { label: "Buyurtma" }];
+  if (pathname.startsWith("/staff/investors/")) return [{ label: "Investorlar", href: "/staff/investors" }, { label: "Investor" }];
+  for (const item of [...groups.flatMap(g => g.items), settingsItem]) if (pathname === item.href) return [{ label: item.label }];
+  for (const item of [...groups.flatMap(g => g.items), settingsItem]) if (!item.exact && pathname.startsWith(item.href + "/")) return [{ label: item.label, href: item.href }];
+  return [{ label: "Ish maydoni" }];
+}
+
+function HeaderTrail() {
+  const crumbs = crumbsFor(usePathname());
+  return (
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="flex-nowrap">
+        {crumbs.map((c, i) => (
+          <Fragment key={c.label}>
+            {i > 0 && <BreadcrumbSeparator />}
+            <BreadcrumbItem className="min-w-0">{c.href && i < crumbs.length - 1 ? <BreadcrumbLink render={<Link href={c.href} />}>{c.label}</BreadcrumbLink> : <BreadcrumbPage className="truncate font-medium">{c.label}</BreadcrumbPage>}</BreadcrumbItem>
+          </Fragment>
+        ))}
+      </BreadcrumbList>
+    </Breadcrumb>
+  );
 }
 
 export function AppShell({ role, children }: { role: StaffRole; children: ReactNode }) {
-  const pathname = usePathname();
   return (
     <RoleProvider role={role}>
       <TooltipProvider>
@@ -204,6 +227,11 @@ export function AppShell({ role, children }: { role: StaffRole; children: ReactN
               <Navigation role={role} />
             </SidebarContent>
             <SidebarFooter>
+              {isAdminRole(role) && (
+                <SidebarMenu>
+                  <NavLink item={settingsItem} />
+                </SidebarMenu>
+              )}
               <AccountMenu role={role} />
             </SidebarFooter>
             <SidebarRail />
@@ -212,7 +240,7 @@ export function AppShell({ role, children }: { role: StaffRole; children: ReactN
             <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-4">
               <SidebarTrigger aria-label="Menyuni ochish yoki yopish" />
               <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center" />
-              <p className="truncate text-sm font-medium">{currentTitle(pathname)}</p>
+              <HeaderTrail />
             </header>
             <main className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 flex-col gap-6 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6">{children}</main>
           </SidebarInset>
