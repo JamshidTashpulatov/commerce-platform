@@ -98,7 +98,13 @@ test("home page tiles chosen by admins and popular products counted from page vi
   const add=async(id,n,daysAgo=0)=>{for(let i=0;i<n;i++)await pool.query("INSERT INTO product_views(store_id,product_id,day,visitor_hash) VALUES($1,$2,$3::date-$4::int,$5)",[storeId,id,day,daysAgo,randomBytes(32).toString("hex")]);};
   await add(b.id,25);await add(e.id,12);await add(a.id,40,45);
   home=await (await fetch(origin+"/")).text();
-  const shelf=home.slice(home.indexOf("Mashhur mahsulotlar"));
+  // The shelf streams in through a Suspense boundary, so the page holds its title in the RSC
+  // payload and the other shelves' markup in whatever order they finished. Read only the
+  // rendered list (raw quotes never occur inside the escaped RSC payload).
+  const start=home.indexOf('aria-label="Mashhur mahsulotlar"');
+  assert.ok(start>0,"popular shelf rendered");
+  const ends=[home.indexOf("<script",start),home.indexOf('<div hidden id="S:',start)].filter(i=>i>0);
+  const shelf=home.slice(start,ends.length?Math.min(...ends):undefined);
   assert.ok(shelf.indexOf(b.name)>0&&shelf.indexOf(b.name)<shelf.indexOf(e.name)&&shelf.indexOf(e.name)<shelf.indexOf(d.name),"ranked by views in the window");
   const views=(await call("/api/admin/catalog","GET",undefined,admin)).data.views;
   assert.equal(views[b.id],25);assert.equal(views[d.id],3);assert.equal(views[a.id]??0,0,"views older than the window are not counted");

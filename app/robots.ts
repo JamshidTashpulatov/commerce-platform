@@ -7,7 +7,7 @@ export const dynamic="force-dynamic";
 export default function robots():MetadataRoute.Robots{
   const origin=siteOrigin();
   return {
-    rules:[{userAgent:"*",allow:"/",disallow:["/api/","/checkout","/staff","/admin","/login","/investor","/dashboard"]}],
+    rules:[{userAgent:"*",allow:"/",disallow:["/api/","/checkout","/staff","/admin","/login","/investor"]}],
     sitemap:origin+"/sitemap.xml",host:origin,
   };
 }

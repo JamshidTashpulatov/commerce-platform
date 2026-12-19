@@ -1,15 +1,165 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
-import {formatCents} from "../../lib/money";
+
 import Link from "next/link";
-import {LogoutButton} from "../../components/logout-button";
-import {PeerPortfolios} from "../../components/peer-portfolios";
-import {InvestorActivity} from "../../components/investor-activity";
-import {staffFetch,formatUzs,formatDate,saleLabels} from "../../lib/staff-client";
-type Summary={received_profit_cents:string;company_share_cents:string;contributions_uzs:string;withdrawals_uzs:string;recorded_distributions_uzs:string;allocated_uzs:string;returned_uzs:string;outstanding_uzs:string;available_uzs:string;allocations:{order_id:string;amount_uzs:string;returned_uzs:string;outstanding_uzs:string;sale_status:string;created_at:string}[]};
-export default function InvestorPage(){
- const [data,setData]=useState<Summary|null>(null);const [error,setError]=useState("");const [loading,setLoading]=useState(true);
- const load=useCallback(async()=>{setLoading(true);setError("");try{setData(await staffFetch<Summary>("/api/investor/summary"));}catch(e){setData(null);setError(e instanceof Error?e.message:"Yuklab bo‘lmadi");}finally{setLoading(false);}},[]);
- useEffect(()=>{void load();},[load]);
- return <main className="container order-workspace"><div className="section-head"><h1>Mening kapitalim.</h1><button className="secondary" disabled={loading} onClick={load}>Yangilash</button></div>{loading&&<p>Yuklanmoqda…</p>}{error&&<><p role="alert">{error}</p><Link href="/login">Hisobga kirish</Link></>}{data&&!loading&&<><div className="metrics">{[["Joriy asosiy kapital",(BigInt(data.contributions_uzs)-BigInt(data.withdrawals_uzs)).toString()],["Kiritilgan kapital",data.contributions_uzs],["Ajratilgan kapital (yalpi)",data.allocated_uzs],["Qaytgan asosiy kapital",data.returned_uzs],["Aylanmadagi kapital",data.outstanding_uzs],["Bo‘sh kapital",data.available_uzs],["Kapitaldan yechilgan",data.withdrawals_uzs],["Foyda taqsimoti qaydlari",data.recorded_distributions_uzs]].map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{formatUzs(value)}</strong></div>)}<div className="metric"><span>Foyda</span><strong>{formatCents(data.received_profit_cents)}</strong></div>{data.company_share_cents!=="0"&&<div className="metric"><span>Kompaniya ulushidan</span><strong>{formatCents(data.company_share_cents)}</strong></div>}</div><section className="surface"><h2>Moliyalashtirilgan buyurtmalar</h2>{data.allocations.length?<div className="table-scroll"><table><thead><tr>{["Buyurtma","Sana","Ajratilgan summa","Qaytgan","Aylanmada","Sotuv holati"].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{data.allocations.map(a=><tr key={a.order_id}><td>{a.order_id.slice(0,8)}</td><td>{formatDate(a.created_at)}</td><td>{formatUzs(a.amount_uzs)}</td><td>{formatUzs(a.returned_uzs)}</td><td>{formatUzs(a.outstanding_uzs)}</td><td>{saleLabels[a.sale_status]}</td></tr>)}</tbody></table></div>:<p>Ajratilgan kapital mavjud emas.</p>}<p className="muted">Hisobot faqat hisobingizga tegishli qaydlarni ko‘rsatadi.</p></section><InvestorActivity/><PeerPortfolios/><LogoutButton/></>}</main>;
+import { useCallback, useEffect, useState } from "react";
+import { BrandMark } from "@/components/brand-mark";
+import { LogoutButton } from "@/components/logout-button";
+import { PeerPortfolios } from "@/components/peer-portfolios";
+import { InvestorReport } from "@/components/admin/investor-report";
+import { CardList, CardListItem, DetailList, ErrorState, Figure, Figures, LoadingBlock, Money, MoneyCents, RefreshButton, Section, StatusBadge, TableFrame, errorText, formatStamp } from "@/components/admin/kit";
+import { buttonVariants } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { brandName } from "@/lib/brand";
+import { saleLabels, staffFetch } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
+
+type Summary = { received_profit_cents: string; company_share_cents: string; contributions_uzs: string; withdrawals_uzs: string; recorded_distributions_uzs: string; allocated_uzs: string; returned_uzs: string; outstanding_uzs: string; available_uzs: string; allocations: { order_id: string; amount_uzs: string; returned_uzs: string; outstanding_uzs: string; sale_status: string; created_at: string }[] };
+
+/** Investor portal (Telegram mini app): read-only view of the signed-in investor's own capital. */
+export default function InvestorPage() {
+  const [data, setData] = useState<Summary | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setError("");
+    try {
+      setData(await staffFetch<Summary>("/api/investor/summary", "GET", undefined, signal));
+    } catch (e) {
+      if (signal?.aborted) return;
+      setError(errorText(e, "Yuklab bo‘lmadi"));
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+
+  const principal = data ? BigInt(data.contributions_uzs) - BigInt(data.withdrawals_uzs) : BigInt(0);
+  const profit = data ? BigInt(data.received_profit_cents) : BigInt(0);
+  return (
+    <div data-ui="shadcn" data-ui-size="m" className="min-h-svh bg-card">
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6">
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <BrandMark className="size-7 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-semibold">Mening kapitalim</h1>
+              <p className="truncate text-xs text-muted-foreground">{brandName} · faqat ko‘rish uchun</p>
+            </div>
+          </div>
+          <RefreshButton busy={loading} onClick={() => void load()} />
+        </header>
+
+        {loading && !data ? (
+          <LoadingBlock rows={5} label="Kapital yuklanmoqda" />
+        ) : !data ? (
+          <>
+            <ErrorState message={error || "Yuklab bo‘lmadi"} onRetry={() => void load()} />
+            <Link href="/login" className={buttonVariants({ variant: "outline", className: "self-start" })}>
+              Hisobga kirish
+            </Link>
+          </>
+        ) : (
+          <div aria-busy={loading || undefined} className="flex flex-col gap-6 transition-opacity aria-busy:opacity-60">
+            {error && <ErrorState message={error} onRetry={() => void load()} />}
+            <Figures>
+              <Figure label="Joriy asosiy kapital" value={<Money value={principal} />} />
+              <Figure label="Foyda" value={<MoneyCents value={profit} />} tone={profit > BigInt(0) ? "success" : undefined} hint={data.company_share_cents !== "0" ? <>Bundan tashqari kompaniya ulushidan <MoneyCents value={data.company_share_cents} /></> : undefined} />
+              <Figure label="Aylanmada" value={<Money value={data.outstanding_uzs} />} />
+              <Figure label="Bo‘sh kapital" value={<Money value={data.available_uzs} />} />
+            </Figures>
+            <DetailList
+              rows={[
+                ["Kiritilgan kapital", <Money key="c" value={data.contributions_uzs} />],
+                ["Kapitaldan yechilgan", <Money key="w" value={data.withdrawals_uzs} />],
+                ["Ajratilgan (yalpi)", <Money key="a" value={data.allocated_uzs} />],
+                ["Qaytgan asosiy kapital", <Money key="r" value={data.returned_uzs} />],
+                ["Foyda taqsimoti qaydlari", <Money key="d" value={data.recorded_distributions_uzs} />],
+              ]}
+            />
+
+            <Section title="Moliyalashtirilgan buyurtmalar" description="Faqat sizning hisobingizga tegishli qaydlar.">
+              {data.allocations.length ? (
+                <>
+                  <div className="hidden sm:block">
+                    <TableFrame>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Buyurtma</TableHead>
+                            <TableHead>Holat</TableHead>
+                            <TableHead className="text-right">Ajratilgan</TableHead>
+                            <TableHead className="text-right">Qaytgan</TableHead>
+                            <TableHead className="text-right">Aylanmada</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {data.allocations.map(a => (
+                            <TableRow key={a.order_id}>
+                              <TableCell>
+                                <span className="font-medium tabular-nums">№ {a.order_id.slice(0, 8)}</span>
+                                <span className="block text-xs text-muted-foreground tabular-nums">{formatStamp(a.created_at)}</span>
+                              </TableCell>
+                              <TableCell>
+                                <StatusBadge dot tone={toneFor("sale", a.sale_status)}>
+                                  {saleLabels[a.sale_status] ?? a.sale_status}
+                                </StatusBadge>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Money value={a.amount_uzs} />
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Money value={a.returned_uzs} />
+                              </TableCell>
+                              <TableCell className="text-right font-medium">
+                                <Money value={a.outstanding_uzs} />
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableFrame>
+                  </div>
+                  <CardList label="Moliyalashtirilgan buyurtmalar">
+                    {data.allocations.map(a => (
+                      <CardListItem
+                        key={a.order_id}
+                        title={<span className="tabular-nums">№ {a.order_id.slice(0, 8)}</span>}
+                        meta={
+                          <>
+                            <span className="tabular-nums">{formatStamp(a.created_at)}</span>
+                            <StatusBadge dot tone={toneFor("sale", a.sale_status)}>
+                              {saleLabels[a.sale_status] ?? a.sale_status}
+                            </StatusBadge>
+                          </>
+                        }
+                        value={<Money value={a.outstanding_uzs} />}
+                        valueHint={
+                          <>
+                            <Money value={a.amount_uzs} /> dan
+                          </>
+                        }
+                      />
+                    ))}
+                  </CardList>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">Ajratilgan kapital mavjud emas.</p>
+              )}
+            </Section>
+
+            <Section title="Davriy hisobot" description="Davr operatsiya qayd etilgan sana bo‘yicha, Toshkent vaqtida. Joriy balansdan mustaqil.">
+              <InvestorReport />
+            </Section>
+            <PeerPortfolios />
+          </div>
+        )}
+        <LogoutButton />
+      </main>
+    </div>
+  );
 }

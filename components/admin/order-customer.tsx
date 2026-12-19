@@ -8,6 +8,7 @@ import { ErrorState, InlineError, LoadingBlock, Notice, Section, StatusBadge, Su
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { staffFetch } from "@/lib/staff-client";
+import { toneFor } from "@/lib/ui/status-tone";
 
 type Customer = { id: string; name: string; phone_masked: string; has_passport: boolean };
 const passportOk = (v: string) => /^[A-Z0-9]{6,20}$/.test(v);
@@ -28,7 +29,7 @@ function CustomerCard({ customer }: { customer: Customer }) {
       <div>
         <dt className="text-muted-foreground">Pasport</dt>
         <dd>
-          <StatusBadge tone={customer.has_passport ? "success" : "warning"}>{customer.has_passport ? "Kiritilgan" : "Kiritilmagan"}</StatusBadge>
+          <StatusBadge tone={toneFor("requirement", customer.has_passport ? "ready" : "missing")}>{customer.has_passport ? "Kiritilgan" : "Kiritilmagan"}</StatusBadge>
         </dd>
       </div>
     </dl>
@@ -239,7 +240,7 @@ export function OrderCustomer({ endpoint, cancelled, onLinked, plain, websiteCon
           {found && (
             <div className="flex flex-col gap-3 rounded-lg border p-3">
               <CustomerCard customer={found} />
-              <CustomerRatingCard customerId={found.id} warn />
+              <CustomerRatingCard bare customerId={found.id} warn />
               <Button type="button" className="self-start" disabled={busy} onClick={() => void attach(found)}>
                 Shu xaridorni biriktirish
               </Button>

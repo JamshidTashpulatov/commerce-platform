@@ -1,7 +1,8 @@
 "use client";
 import {createLocalStore} from "./local-store";
 
-export const CART_MAX_LINES=20,CART_MAX_QTY=10;
+const CART_MAX_LINES=20;
+export const CART_MAX_QTY=10;
 /**
  * Only the choice is stored: which variant and how many. Names, images and
  * prices are always re-read from the server; seenPrice exists solely to tell

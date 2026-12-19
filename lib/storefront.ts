@@ -4,7 +4,7 @@
 export const STORE_NAME="Techs";
 // The logo lives in lib/brand-mark.ts and components/brand-mark.tsx.
 // The Telegram bot keeps its original handle; renaming the store does not change it.
-export const TELEGRAM_BOT="malika_tech_store_bot";
+const TELEGRAM_BOT="malika_tech_store_bot";
 export const TELEGRAM_URL="https://t.me/"+TELEGRAM_BOT;
 
 // Prices are formatted by lib/money.ts (whole US dollars).

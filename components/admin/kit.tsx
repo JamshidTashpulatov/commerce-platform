@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useId, type ReactNode } from "react";
-import { AlertCircleIcon, InboxIcon, RefreshCwIcon } from "lucide-react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { ArrowLeftIcon, ChevronDownIcon, InboxIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -14,7 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { CURRENCY, MONEY_MAX_DIGITS, formatCents, formatMoney, groupMoneyDigits } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import type { Tone } from "@/lib/ui/status-tone";
+
+export type { Tone };
 
 export type StaffRole = "owner" | "admin" | "seller";
 const RoleContext = createContext<StaffRole>("seller");
@@ -57,23 +61,36 @@ export const formatSum = (value: string | bigint) => formatMoney(value);
 export const isAmount = (value: string) => new RegExp(`^[1-9][0-9]{0,${MONEY_MAX_DIGITS - 1}}$`).test(value);
 export const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
+/**
+ * Page title row: title left, actions right while they fit (they wrap under the title on a narrow
+ * phone), the description below. One primary action at most; refresh is an icon on phones.
+ */
 export function PageHeader({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0">
-        <h1 className="font-heading text-xl font-semibold tracking-tight text-balance">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>}
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <h1 className="min-w-0 font-heading text-xl font-semibold tracking-tight text-balance">{title}</h1>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {description && <p className="-mt-1 basis-full text-sm text-pretty text-muted-foreground"><span className="block max-w-2xl">{description}</span></p>}
     </div>
+  );
+}
+
+/** The one "back to the list" link above a record or a multi-step form; same place and weight everywhere. */
+export const backLinkClass = buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2 self-start text-muted-foreground" });
+export function BackLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className={backLinkClass}>
+      <ArrowLeftIcon data-icon="inline-start" />
+      {children}
+    </Link>
   );
 }
 
 export function RefreshButton({ onClick, busy, label = "Yangilash" }: { onClick: () => void; busy?: boolean; label?: string }) {
   return (
-    <Button type="button" variant="outline" onClick={onClick} disabled={busy}>
+    <Button type="button" variant="outline" onClick={onClick} disabled={busy} className="max-sm:w-8 max-sm:p-0">
       <RefreshCwIcon data-icon="inline-start" className={cn(busy && "animate-spin")} />
-      {label}
+      <span className="max-sm:sr-only">{label}</span>
     </Button>
   );
 }
@@ -93,28 +110,13 @@ export function Section({ title, description, action, children, className, plain
     );
   return (
     <section className={cn("flex flex-col gap-4 border-t pt-6", className)}>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <h2 className="font-heading text-base font-medium">{title}</h2>
-          {description && <p className="mt-1 max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>}
-        </div>
-        {action}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="min-w-0 font-heading text-base font-semibold">{title}</h2>
+        {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
+        {description && <p className="-mt-1 basis-full text-sm text-pretty text-muted-foreground"><span className="block max-w-2xl">{description}</span></p>}
       </div>
       {children}
     </section>
-  );
-}
-
-export function StatGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return <dl className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4", className)}>{children}</dl>;
-}
-export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: "default" | "danger" | "muted" }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border bg-card px-3 py-2.5">
-      <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className={cn("text-base font-semibold tabular-nums", tone === "danger" && "text-destructive", tone === "muted" && "text-muted-foreground")}>{value}</dd>
-      {hint && <dd className="text-xs text-muted-foreground">{hint}</dd>}
-    </div>
   );
 }
 
@@ -139,8 +141,7 @@ export function LoadingBlock({ rows = 3, label = "Yuklanmoqda" }: { rows?: numbe
 
 export function ErrorState({ message, onRetry, title = "Yuklab bo‘lmadi" }: { message: string; onRetry?: () => void; title?: string }) {
   return (
-    <Alert variant="destructive" role="alert">
-      <AlertCircleIcon />
+    <Alert variant="danger">
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>{message}</AlertDescription>
       {onRetry && (
@@ -157,25 +158,26 @@ export function ErrorState({ message, onRetry, title = "Yuklab bo‘lmadi" }: { 
 export function InlineError({ message }: { message: string }) {
   if (!message) return null;
   return (
-    <Alert variant="destructive" role="alert">
-      <AlertCircleIcon />
+    <Alert variant="danger">
       <AlertDescription>{message}</AlertDescription>
     </Alert>
   );
 }
 
-export function Notice({ children }: { children: ReactNode }) {
+/** A calm inline message. `info` by default; use `warning` when someone has to act, `success` to confirm. */
+export function Notice({ children, tone = "info", title, action }: { children: ReactNode; tone?: Exclude<Tone, "neutral">; title?: string; action?: ReactNode }) {
   return (
-    <Alert>
-      <AlertCircleIcon />
+    <Alert variant={tone}>
+      {title && <AlertTitle>{title}</AlertTitle>}
       <AlertDescription>{children}</AlertDescription>
+      {action && <AlertAction>{action}</AlertAction>}
     </Alert>
   );
 }
 
 export function EmptyState({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return (
-    <Empty className="border border-dashed py-8">
+    <Empty className="flex-none rounded-xl border border-dashed py-10">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <InboxIcon />
@@ -193,13 +195,14 @@ export function TableFrame({ children }: { children: ReactNode }) {
   return <div className="overflow-hidden rounded-lg border [&_[data-slot=table-container]]:overscroll-x-contain">{children}</div>;
 }
 
-type Tone = "neutral" | "success" | "warning" | "danger" | "info";
-// SortUI's own "Status" badge example: an outline badge with a coloured dot.
-const toneDot: Record<Tone, string> = { neutral: "bg-muted-foreground", success: "bg-green-500", warning: "bg-orange-500", danger: "bg-destructive", info: "bg-blue-500" };
-export function StatusBadge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
+/**
+ * A status pill: soft tinted surface, text in the same hue. Pick the tone with `toneFor()` from
+ * lib/ui/status-tone so one state looks the same on every screen. A solid leading dot is on by
+ * default so every status pill reads the same; pass `dot={false}` only for non-status labels.
+ */
+export function StatusBadge({ tone = "neutral", dot = true, className, children }: { tone?: Tone; dot?: boolean; className?: string; children: ReactNode }) {
   return (
-    <Badge variant="outline">
-      <span aria-hidden="true" data-icon="inline-start" className={cn("m-0.5 size-2 rounded-full", toneDot[tone])} />
+    <Badge variant={tone} dot={dot} className={className}>
       {children}
     </Badge>
   );
@@ -282,5 +285,120 @@ export function SummaryList({ rows }: { rows: [string, ReactNode][] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/**
+ * Key figures that should read at a glance: one framed strip, hairline dividers, the number large
+ * and the label muted. `tone` colours the number only when it means something (overdue, negative).
+ */
+export function Figures({ children, className }: { children: ReactNode; className?: string }) {
+  return <dl className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none", className)}>{children}</dl>;
+}
+export function Figure({ label, value, hint, tone, className }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "success" | "danger" | "warning" | "muted"; className?: string }) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-0.5 bg-card px-4 py-3", className)}>
+      <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+      <dd className={cn("text-lg font-semibold tracking-tight tabular-nums", tone === "success" && "text-success-foreground", tone === "danger" && "text-danger-foreground", tone === "warning" && "text-warning-foreground", tone === "muted" && "text-muted-foreground")}>{value}</dd>
+      {hint && <dd className="text-xs text-pretty text-muted-foreground">{hint}</dd>}
+    </div>
+  );
+}
+
+/** Label/value pairs in a quiet two-column list (secondary numbers under the key figures). */
+export function DetailList({ rows, className }: { rows: [string, ReactNode][]; className?: string }) {
+  return (
+    <dl className={cn("grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2", className)}>
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex items-baseline justify-between gap-4 border-b border-dashed pb-2">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="font-medium tabular-nums">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Advanced or rarely needed content folded away (native details/summary: keyboard and screen
+ * readers work without script). `count` shows how many items are inside.
+ */
+export function FoldSection({ title, description, count, defaultOpen, children, className }: { title: string; description?: string; count?: number; defaultOpen?: boolean; children: ReactNode; className?: string }) {
+  return (
+    <details open={defaultOpen} className={cn("group/disclosure rounded-xl border", className)}>
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3 outline-none select-none hover:bg-fill-1 focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 text-sm font-medium">
+            {title}
+            {count !== undefined && <Badge variant="neutral">{count}</Badge>}
+          </span>
+          {description && <span className="mt-0.5 block text-xs text-pretty text-muted-foreground">{description}</span>}
+        </span>
+        <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open/disclosure:rotate-180" />
+      </summary>
+      <div className="flex flex-col gap-4 border-t px-4 py-4">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * Phone layout for a table: the same rows as a list of compact cards. Render the table inside
+ * `hidden sm:block` and this list with `sm:hidden` (both are in the DOM; only one is visible).
+ */
+export function CardList({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
+  return (
+    <ul aria-label={label} className={cn("flex flex-col divide-y overflow-hidden rounded-xl border sm:hidden", className)}>
+      {children}
+    </ul>
+  );
+}
+export function CardListItem({ title, meta, value, valueHint, children }: { title: ReactNode; meta?: ReactNode; value?: ReactNode; valueHint?: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="relative flex flex-col gap-2 px-3 py-3 has-[a:hover]:bg-fill-1">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="truncate text-sm font-medium">{title}</div>
+          {meta && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">{meta}</div>}
+        </div>
+        {value !== undefined && (
+          <div className="flex shrink-0 flex-col items-end gap-0.5">
+            <div className="text-sm font-semibold tabular-nums">{value}</div>
+            {valueHint && <div className="text-xs text-muted-foreground tabular-nums">{valueHint}</div>}
+          </div>
+        )}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/**
+ * Advanced or rarely needed fields, folded away until asked for. The summary says what is inside
+ * (and, closed, what is set), so nothing is hidden by surprise.
+ */
+export function Disclosure({ title, summary, defaultOpen = false, children, className }: { title: string; summary?: ReactNode; defaultOpen?: boolean; children: ReactNode; className?: string }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const id = useId();
+  return (
+    <div className={cn("flex flex-col gap-4", className)}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)} className="group flex w-full items-center gap-2 rounded-md py-1 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
+        <ChevronDownIcon aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out motion-reduce:transition-none", !open && "-rotate-90")} />
+        <span>{title}</span>
+        {summary && !open && <span className="min-w-0 truncate font-normal text-muted-foreground">{summary}</span>}
+      </button>
+      <div id={id} hidden={!open} className="flex flex-col gap-4 pl-6">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** List search: magnifier inside the field, `type=search` so Esc clears it. */
+export function SearchInput({ value, onChange, placeholder, "aria-label": label, className }: { value: string; onChange: (value: string) => void; placeholder?: string; "aria-label": string; className?: string }) {
+  return (
+    <div className={cn("relative min-w-0", className)}>
+      <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input type="search" name="search" autoComplete="off" aria-label={label} placeholder={placeholder} className="pl-8" value={value} onChange={e => onChange(e.target.value)} />
+    </div>
   );
 }

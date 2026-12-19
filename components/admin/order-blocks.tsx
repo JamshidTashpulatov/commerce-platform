@@ -2,13 +2,14 @@
 
 import { CheckIcon, EllipsisIcon, PlusIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { EmptyState, Money, MoneyCents, Notice, StatusBadge, TableFrame, formatDay, formatStamp, formatSum, roleLabels, type StaffRole } from "./kit";
+import { Money, MoneyCents, Notice, StatusBadge, TableFrame, formatDay, formatStamp, formatSum, roleLabels, type StaffRole } from "./kit";
 import type { OrderEvent, OrderInvestors, OrderProgress } from "./order-progress";
 import { paymentMethods } from "./order-payments";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { toneFor } from "@/lib/ui/status-tone";
 
 const zero = BigInt(0);
 
@@ -17,7 +18,7 @@ export function Block({ title, action, children }: { title: string; action?: Rea
   return (
     <section aria-label={title} className="flex flex-col gap-3">
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="font-heading text-base font-semibold">{title}</h2>
         {action}
       </div>
       {children}
@@ -31,7 +32,7 @@ export function ProgressLine({ steps }: { steps: { label: string; done: boolean;
     <ol aria-label="Buyurtma bosqichlari" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
       {steps.map(s => (
         <li key={s.label} aria-current={s.current ? "step" : undefined} className={cn("flex items-center gap-1", s.done ? "text-muted-foreground" : s.current ? "font-medium text-foreground" : "text-muted-foreground/70")}>
-          {s.done ? <CheckIcon aria-hidden="true" className="size-3.5 text-green-600" /> : <span aria-hidden="true" className={cn("mx-1 size-1.5 rounded-full", s.current ? "bg-primary" : "bg-muted-foreground/40")} />}
+          {s.done ? <CheckIcon aria-hidden="true" className="size-3.5 text-success" /> : <span aria-hidden="true" className={cn("mx-1 size-1.5 rounded-full", s.current ? "bg-primary" : "bg-muted-foreground/40")} />}
           {s.label}
           <span className="sr-only">{s.done ? " (bajarildi)" : s.current ? " (hozirgi)" : ""}</span>
         </li>
@@ -43,7 +44,6 @@ export function ProgressLine({ steps }: { steps: { label: string; done: boolean;
 type PaymentTarget = { kind: "manual" } | { kind: "month"; id: string };
 type ReceiptRef = { kind: "manual" | "month"; id: string; label: string };
 type Line = { key: string; label: string; due: string | null; amount: bigint; paid: bigint; state: "paid" | "overdue" | "pending" | "waiting"; receipts: { id: string; kind: "manual" | "month"; text: string; reversed: boolean }[]; pay?: PaymentTarget };
-const stateTone = { paid: "success", overdue: "danger", pending: "neutral", waiting: "neutral" } as const;
 const stateLabel = { paid: "To‘langan", overdue: "Kechikkan", pending: "Kutilmoqda", waiting: "Jadval yo‘q" } as const;
 
 /** Everything the customer owes and has paid, in one table: initial payment or full payment, then the months. */
@@ -96,7 +96,7 @@ export function PaymentsBlock({ progress, cancelled, onPay, onCorrect }: { progr
                   <span className="font-medium">{line.label}</span>
                   {line.due && <span className="text-muted-foreground max-sm:block"><span className="max-sm:hidden"> · </span>{formatDay(line.due)}</span>}
                   <span className="mt-1 block sm:hidden">
-                    <StatusBadge tone={stateTone[line.state]}>{stateLabel[line.state]}</StatusBadge>
+                    <StatusBadge tone={toneFor("installment", line.state)}>{stateLabel[line.state]}</StatusBadge>
                   </span>
                   {line.receipts.map(r => (
                     <span key={r.id} className={cn("block text-sm text-muted-foreground tabular-nums", r.reversed && "line-through")}>
@@ -115,7 +115,7 @@ export function PaymentsBlock({ progress, cancelled, onPay, onCorrect }: { progr
                   <Money value={line.amount - line.paid} />
                 </TableCell>
                 <TableCell className="hidden align-top sm:table-cell">
-                  <StatusBadge tone={stateTone[line.state]}>{stateLabel[line.state]}</StatusBadge>
+                  <StatusBadge tone={toneFor("installment", line.state)}>{stateLabel[line.state]}</StatusBadge>
                 </TableCell>
                 <TableCell className="text-right align-top">
                   <span className="inline-flex items-center justify-end gap-1">
@@ -174,11 +174,11 @@ const percent = (bps: number) => (bps / 100).toFixed(bps % 100 ? 1 : 0).replace(
 /** Who funded the product and what has come back to each investor. Read-only, always visible once funding exists. */
 export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
   if (!data) return null;
-  if (!data.investors.length) return <EmptyState title="Investorlar biriktirilmagan" />;
+  if (!data.investors.length) return <p className="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">Investorlar hali biriktirilmagan.</p>;
   const t = data.totals;
   return (
     <>
-      {data.initial_mismatch && <Notice>Boshlang‘ich to‘lov investorlarga ulushiga mos taqsimlanmagan. Har bir investorga tegishli summa «kerak» deb ko‘rsatilgan. Tuzatilmaguncha oylik to‘lov qabul qilinmaydi.</Notice>}
+      {data.initial_mismatch && <Notice tone="warning">Boshlang‘ich to‘lov investorlarga ulushiga mos taqsimlanmagan. Har bir investorga tegishli summa «kerak» deb ko‘rsatilgan. Tuzatilmaguncha oylik to‘lov qabul qilinmaydi.</Notice>}
       {!data.fully_funded && data.cost && (
         <Notice>
           Tan narxi to‘liq qoplanmagan: <Money value={t.invested_uzs} /> / <Money value={data.cost} />.
@@ -205,7 +205,7 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
                 <dt className="text-muted-foreground">Boshlang‘ich yoki naqd to‘lovdan</dt>
                 <dd className="text-right">
-                  <Money value={r.initial_returned_uzs} className={wrong ? "font-medium text-destructive" : undefined} />
+                  <Money value={r.initial_returned_uzs} className={wrong ? "font-medium text-danger-foreground" : undefined} />
                   {wrong && (
                     <span className="block text-muted-foreground">
                       kerak: <Money value={r.initial_expected_uzs} />
@@ -264,7 +264,7 @@ export function InvestorsBlock({ data }: { data: OrderInvestors | null }) {
                   </TableCell>
                   <TableCell className="hidden text-right tabular-nums sm:table-cell">{percent(r.share_bps)}</TableCell>
                   <TableCell className="text-right">
-                    <Money value={r.initial_returned_uzs} className={wrong ? "font-medium text-destructive" : undefined} />
+                    <Money value={r.initial_returned_uzs} className={wrong ? "font-medium text-danger-foreground" : undefined} />
                     {wrong && (
                       <span className="block text-sm text-muted-foreground">
                         kerak: <Money value={r.initial_expected_uzs} />

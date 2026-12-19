@@ -51,30 +51,39 @@ export type OrderProgress = {
   website: WebsiteRequest | null;
 };
 
-const optional = <T,>(url: string) => staffFetch<T>(url).catch(() => null);
+const optional = <T,>(url: string, signal?: AbortSignal) => staffFetch<T>(url, "GET", undefined, signal).catch(() => null);
 
 /**
  * Read-only snapshot of where an order stands, taken from the same GET endpoints the sections use.
  * It decides which step is current; every action still goes through its own section and API call.
+ * All reads run in parallel; a newer `version` (or unmount) aborts the older batch, so a slow answer
+ * never overwrites a fresh one. `isWebsite`: also read the website request; the endpoint answers
+ * `{checkout:null}` for staff orders, so the order page can ask from the first render without waiting.
  */
 export function useOrderProgress(endpoint: string, version: number, isWebsite: boolean, enabled = true) {
   const [progress, setProgress] = useState<OrderProgress>({ ready: false, customer: null, payments: null, funding: null, installments: null, returns: null, investors: null, history: null, website: null });
-  const load = useCallback(async () => {
-    if (!enabled) return;
-    const [customer, payments, funding, installments, returns, investors, history, website] = await Promise.all([
-      optional<{ customer: Customer | null; enabled?: boolean }>(endpoint + "/customer"),
-      optional<Payments>(endpoint + "/payments"),
-      optional<Funding>(endpoint + "/funding"),
-      optional<Installments>(endpoint + "/installments"),
-      optional<Returns>(endpoint + "/capital-returns"),
-      optional<OrderInvestors>(endpoint + "/investors"),
-      optional<{ events: OrderEvent[] }>(endpoint + "/history"),
-      isWebsite ? optional<WebsiteRequest>(endpoint + "/website") : Promise.resolve(null),
-    ]);
-    setProgress({ ready: true, customer: customer ? { linked: customer.customer, enabled: customer.enabled !== false } : null, payments, funding, installments, returns, investors, history: history?.events ?? null, website });
-  }, [endpoint, isWebsite, enabled]);
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!enabled) return;
+      const [customer, payments, funding, installments, returns, investors, history, website] = await Promise.all([
+        optional<{ customer: Customer | null; enabled?: boolean }>(endpoint + "/customer", signal),
+        optional<Payments>(endpoint + "/payments", signal),
+        optional<Funding>(endpoint + "/funding", signal),
+        optional<Installments>(endpoint + "/installments", signal),
+        optional<Returns>(endpoint + "/capital-returns", signal),
+        optional<OrderInvestors>(endpoint + "/investors", signal),
+        optional<{ events: OrderEvent[] }>(endpoint + "/history", signal),
+        isWebsite ? optional<WebsiteRequest>(endpoint + "/website", signal) : Promise.resolve(null),
+      ]);
+      if (signal?.aborted) return;
+      setProgress({ ready: true, customer: customer ? { linked: customer.customer, enabled: customer.enabled !== false } : null, payments, funding, installments, returns, investors, history: history?.events ?? null, website: website?.checkout ? website : null });
+    },
+    [endpoint, isWebsite, enabled]
+  );
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load, version]);
   return { progress, reload: load };
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingBlock, Money, MoneyInput, Notice, RefreshButton, Section, Stat, StatGrid, SummaryList, TextField, errorText } from "./kit";
+import { ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Notice, RefreshButton, Section, SummaryList, errorText } from "./kit";
 import { InvestorAllocator } from "./investor-allocator";
 import { Button } from "@/components/ui/button";
 import { staffFetch } from "@/lib/staff-client";
@@ -88,7 +88,6 @@ export function OrderFunding({ endpoint, locked, version = 0, plain, onChanged, 
           <>
             {!data.enabled && <Notice>Moliyalashtirish moduli server sozlamalarida o‘chirilgan.</Notice>}
             {locked && <Notice>Sotilgan yoki bekor qilingan buyurtmada taqsimot tahrirlanmaydi.</Notice>}
-            {cash && <Notice>Naqd sotuvda investorga kapital va foyda qanday qaytarilishi hali tasdiqlanmagan. Biriktirilgan kapital sotuvdan keyin aylanmada qoladi.</Notice>}
             {canAssign ? (
               <InvestorAllocator investors={data.investors} principal={principal} entries={entries} onChange={setEntries} disabled={!editable} />
             ) : (
@@ -104,7 +103,11 @@ export function OrderFunding({ endpoint, locked, version = 0, plain, onChanged, 
                 Taqsimotni saqlash
               </Button>
             )}
-            <p className="text-sm text-muted-foreground">Oylik tushumda kapital va foyda investorlarning shu buyurtmadagi ulushi bo‘yicha avtomatik hisoblanadi. Boshlang‘ich to‘lov qaytimini administrator quyidagi bo‘limda tasdiqlaydi.</p>
+            <p className="max-w-prose text-xs text-pretty text-muted-foreground">
+              {cash
+                ? "Naqd sotuvda investorga kapital va foyda qanday qaytarilishi hali tasdiqlanmagan. Biriktirilgan kapital sotuvdan keyin aylanmada qoladi."
+                : "Oylik tushumda kapital va foyda investorlarning shu buyurtmadagi ulushi bo‘yicha avtomatik hisoblanadi. Boshlang‘ich to‘lov qaytimini administrator tasdiqlaydi."}
+            </p>
             <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Taqsimotni saqlaysizmi?" description="Ajratilgan summa investorlarning bo‘sh kapitalidan band qilinadi." confirmLabel="Saqlash" busy={busy} disabled={!valid} onConfirm={() => void save()}>
               <SummaryList rows={[...data.investors.filter(i => BigInt(entries[i.account_id] || "0") > BigInt(0)).map(i => [i.name, <Money key={i.account_id} value={entries[i.account_id]} />] as [string, React.ReactNode]), ["Jami", <Money key="sum" value={sum} />]]} />
             </ConfirmDialog>

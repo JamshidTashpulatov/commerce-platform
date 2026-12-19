@@ -8,7 +8,7 @@ import {pkceChallenge,verifyIdToken,type Jwk} from "./oidc-verify";
 const AUTH="https://oauth.telegram.org/auth",TOKEN="https://oauth.telegram.org/token",JWKS="https://oauth.telegram.org/.well-known/jwks.json";
 export const loginCookie="__Host-tg_login";
 
-export function oidcConfig(){
+function oidcConfig(){
   const clientId=process.env.TELEGRAM_LOGIN_CLIENT_ID,clientSecret=process.env.TELEGRAM_LOGIN_CLIENT_SECRET,origin=process.env.APP_ORIGIN;
   if(!clientId||!/^\d{1,20}$/.test(clientId)||!clientSecret||!origin)return null;
   return {clientId,clientSecret,redirectUri:origin+"/api/customer/telegram/callback"};
