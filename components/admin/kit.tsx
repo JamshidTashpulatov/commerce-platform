@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ArrowLeftIcon, ChevronDownIcon, InboxIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -15,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -252,8 +254,95 @@ export function SubmitButton({ busy, children, ...props }: React.ComponentProps<
   );
 }
 
-/** Confirmation before a money-affecting or irreversible action. */
-export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, destructive, busy, disabled, onConfirm, children }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: ReactNode; confirmLabel: string; destructive?: boolean; busy?: boolean; disabled?: boolean; onConfirm: () => void; children?: ReactNode }) {
+type ConfirmHost = { slot: HTMLDivElement | null; claim: (back: () => void) => () => void };
+const ConfirmHostContext = createContext<ConfirmHost | null>(null);
+
+/**
+ * A dialog for one action over a page. A confirmation asked inside it replaces the form in the same
+ * window, so a second dialog never opens over the first. Closing while it asks goes back to the form.
+ */
+export function ActionDialog({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [back, setBack] = useState<(() => void) | null>(null);
+  const host = useMemo<ConfirmHost>(
+    () => ({
+      slot,
+      claim: fn => {
+        setBack(() => fn);
+        return () => setBack(null);
+      },
+    }),
+    [slot],
+  );
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={next => {
+        if (next) return;
+        if (back) back();
+        else onClose();
+      }}
+    >
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-2xl [&_[data-section-action]]:hidden">
+        <ConfirmHostContext.Provider value={host}>
+          <div className={back ? "hidden" : "contents"}>
+            <DialogHeader>
+              <DialogTitle>{title}</DialogTitle>
+            </DialogHeader>
+            {children}
+          </div>
+          <div ref={setSlot} className={back ? "contents" : "hidden"} />
+        </ConfirmHostContext.Provider>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type ConfirmProps = { open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: ReactNode; confirmLabel: string; destructive?: boolean; busy?: boolean; disabled?: boolean; onConfirm: () => void; children?: ReactNode };
+
+/** Confirmation before a money-affecting or irreversible action. Inside an ActionDialog it takes the dialog's place instead of stacking on it. */
+export function ConfirmDialog(props: ConfirmProps) {
+  const host = useContext(ConfirmHostContext);
+  return host ? <InlineConfirm host={host} {...props} /> : <ModalConfirm {...props} />;
+}
+
+function InlineConfirm({ host, open, onOpenChange, title, description, confirmLabel, destructive, busy, disabled, onConfirm, children }: ConfirmProps & { host: ConfirmHost }) {
+  const latest = useRef({ busy, onOpenChange });
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    latest.current = { busy, onOpenChange };
+  });
+  useEffect(() => {
+    if (!open) return;
+    const release = host.claim(() => {
+      if (!latest.current.busy) latest.current.onOpenChange(false);
+    });
+    cancel.current?.focus();
+    return release;
+  }, [host, open]);
+  if (!open || !host.slot) return null;
+  return createPortal(
+    <>
+      <DialogHeader>
+        <h2 className="font-heading text-base leading-none font-medium">{title}</h2>
+        {description && <DialogDescription>{description}</DialogDescription>}
+      </DialogHeader>
+      {children}
+      <DialogFooter>
+        <Button ref={cancel} type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
+          Ortga
+        </Button>
+        <Button type="button" variant={destructive ? "destructive" : "default"} disabled={busy || disabled} onClick={onConfirm}>
+          {busy && <Spinner data-icon="inline-start" />}
+          {confirmLabel}
+        </Button>
+      </DialogFooter>
+    </>,
+    host.slot,
+  );
+}
+
+function ModalConfirm({ open, onOpenChange, title, description, confirmLabel, destructive, busy, disabled, onConfirm, children }: ConfirmProps) {
   return (
     <AlertDialog open={open} onOpenChange={next => !busy && onOpenChange(next)}>
       {/* Title and buttons stay on screen; only the content between them scrolls, so a long investor list never hides the confirm button. */}
