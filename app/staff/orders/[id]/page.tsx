@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EllipsisIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ActionDialog, BackLink, ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Figure, Figures, Notice, StatusBadge, TableFrame, errorText, formatDay, formatStamp, isAdminRole, useStaffRole } from "@/components/admin/kit";
-import { Block, HistoryBlock, InvestorsBlock, PaymentsBlock } from "@/components/admin/order-blocks";
+import { Block, InvestorsBlock, PaymentsBlock } from "@/components/admin/order-blocks";
 import { OrderCapitalReturns } from "@/components/admin/order-capital-returns";
 import { CustomerRatingCard } from "@/components/admin/customer-rating";
 import { OrderCustomer, customersOffText } from "@/components/admin/order-customer";
@@ -379,7 +379,6 @@ export default function StaffOrderDetails() {
       )}
 
       {admin && <OrderReviews orderId={o.id} version={version} hideEmpty />}
-      <HistoryBlock events={p.history} />
 
       <ActionDialog open={sheet?.kind === "customer"} title="Xaridor" onClose={close}>
         <OrderCustomer plain endpoint={endpoint} cancelled={cancelled} passportRequired={installment} onLinked={done} websiteContact={website && !linked ? { name: website.name, phone: website.phone, existing: !!p.website?.existing_customer } : null} />

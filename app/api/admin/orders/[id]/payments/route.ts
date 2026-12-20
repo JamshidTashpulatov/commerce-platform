@@ -5,6 +5,7 @@ import {priceInstallment} from "../../../../../../lib/installment-pricing";
 import {installmentPolicy} from "../../../../../../lib/server/installment-policy";
 import {isUuid,sameOrigin,smallJson,privateHeaders} from "../../../../../../lib/server/http";
 import {syncOrderProfit} from "../../../../../../lib/server/profit-posting";
+import {autoPostInitialReturns} from "../../../../../../lib/server/initial-returns";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
@@ -121,7 +122,9 @@ export async function POST(request:Request,{params}:Ctx){
   event="manual_receipt_reversed";
  }
  await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,$3,'order',$4)",[store,member.account_id,event,id]);
- await c.query("COMMIT");return reply({ok:true},201);
+ await c.query("COMMIT");
+ await autoPostInitialReturns(store,id,member.account_id);
+ return reply({ok:true},201);
  }catch{await c.query("ROLLBACK");return reply({error:"Saqlash imkoni bo‘lmadi"},503);}finally{c.release();}
  }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}
 }
