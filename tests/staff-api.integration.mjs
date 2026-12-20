@@ -375,6 +375,8 @@ test("staff requests, role checks, stock movement and delivery lifecycle",async(
   assert.equal((await call("/api/admin/banner","POST",banner,seller)).status,403);
   assert.equal((await call("/api/admin/banner","POST",{...banner,primaryHref:"//evil.example"},admin)).status,400);
   assert.equal((await call("/api/admin/banner","POST",{...banner,primaryHref:"javascript:alert(1)"},admin)).status,400);
+  assert.equal((await call("/api/admin/banner","POST",{...banner,primaryHref:"/products/"+randomUUID()},admin)).status,400,"a product that does not exist is refused");
+  assert.equal((await call("/api/admin/banner","POST",{...banner,primaryHref:"https://example.com"},admin)).status,400,"only pages of this site");
   assert.equal((await call("/api/admin/banner","POST",{...banner,secondaryLabel:"Faqat matn"},admin)).status,400);
   assert.equal((await call("/api/admin/banner","POST",{...banner,title:" "},admin)).status,400);
   assert.equal((await call("/api/admin/banner","POST",banner,admin)).status,200);
