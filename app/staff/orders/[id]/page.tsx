@@ -11,6 +11,8 @@ import { CustomerRatingCard } from "@/components/admin/customer-rating";
 import { OrderCustomer, customersOffText } from "@/components/admin/order-customer";
 import { OrderFunding } from "@/components/admin/order-funding";
 import { OrderInstallments } from "@/components/admin/order-installments";
+import { ScheduleExport } from "@/components/admin/schedule-export";
+import { loadContract } from "@/components/admin/contract";
 import { OrderPayments } from "@/components/admin/order-payments";
 import { useOrderProgress } from "@/components/admin/order-progress";
 import { OrderReviews } from "@/components/admin/order-reviews";
@@ -180,7 +182,7 @@ export default function StaffOrderDetails() {
             <p className="text-sm text-pretty text-muted-foreground">
               {first && [first.storage_label, first.color, first.quantity > 1 ? first.quantity + " dona" : null].filter(Boolean).join(" · ")}
               {first && " · "}
-              <span className="font-mono">{o.id.slice(0, 8)}</span> · {formatStamp(o.created_at)} · {sourceLabels[o.source]}
+              <span className="tabular-nums">№{o.number}</span> · {formatStamp(o.created_at)} · {sourceLabels[o.source]}
               {website ? " · " + website.reference : ""}
             </p>
             <p className="text-sm">
@@ -302,6 +304,8 @@ export default function StaffOrderDetails() {
               <Button type="button" variant="outline" onClick={() => setSheet({ kind: "schedule" })}>
                 Jadval yaratish
               </Button>
+            ) : contract ? (
+              <ScheduleExport load={() => loadContract(id)} />
             ) : undefined
           }
         >

@@ -10,9 +10,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { staffFetch } from "@/lib/staff-client";
 import { toneFor } from "@/lib/ui/status-tone";
 
-export type BuyerRecord = { id: string; name: string; phone_masked: string; has_passport: boolean };
+export type BuyerRecord = { id: string; name: string; phone_masked: string; relation?: string | null; has_passport: boolean };
 /** The buyer chosen in the new-order form. Nothing is saved until the order is created. */
-export type Buyer = { kind: "existing"; customer: BuyerRecord } | { kind: "new"; name: string; phone: string; passport: string } | null;
+export type Buyer = { kind: "existing"; customer: BuyerRecord } | { kind: "new"; name: string; phone: string; relation: string; passport: string } | null;
 
 export const passportOk = (v: string) => /^[A-Z0-9]{6,20}$/.test(v);
 export const phoneDigits = (v: string) => v.replace(/[^0-9]/g, "").length;
@@ -43,7 +43,7 @@ export function BuyerPicker({ value, onChange, disabled }: { value: Buyer; onCha
         const d = await staffFetch<{ customer: BuyerRecord | null }>("/api/admin/customers", "POST", { action: "find", phone: q });
         if (d.customer) setFound(d.customer);
         // Not found by phone: the new-buyer fields open with the number filled in.
-        else onChange({ kind: "new", name: "", phone: q.startsWith("+") ? q : "+" + q.replace(/[^0-9]/g, ""), passport: "" });
+        else onChange({ kind: "new", name: "", phone: q.startsWith("+") ? q : "+" + q.replace(/[^0-9]/g, ""), relation: "", passport: "" });
         return;
       }
       // Names are stored encrypted, so they are matched here against the list the staff may already see.
@@ -94,7 +94,7 @@ export function BuyerPicker({ value, onChange, disabled }: { value: Buyer; onCha
   }
 
   if (value?.kind === "new") {
-    const set = (patch: Partial<{ name: string; phone: string; passport: string }>) => onChange({ ...value, ...patch });
+    const set = (patch: Partial<{ name: string; phone: string; relation: string; passport: string }>) => onChange({ ...value, ...patch });
     return (
       <div className="flex flex-col gap-4 rounded-lg border p-3">
         <div className="flex items-center justify-between gap-3">
@@ -103,11 +103,14 @@ export function BuyerPicker({ value, onChange, disabled }: { value: Buyer; onCha
             Bekor qilish
           </Button>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Ism va familiya">{id => <Input id={id} name="name" value={value.name} autoComplete="off" maxLength={120} disabled={disabled} onChange={e => set({ name: e.target.value })} />}</TextField>
           <TextField label="Telefon">{id => <Input id={id} name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="+998 90 123 45 67" maxLength={32} value={value.phone} disabled={disabled} onChange={e => set({ phone: e.target.value })} />}</TextField>
           <TextField label="Pasport yoki ID" description="Nasiya uchun kerak." error={value.passport && !passportOk(value.passport) ? "6–20 ta harf va raqam." : undefined}>
             {id => <Input id={id} name="passport" value={value.passport} autoComplete="off" maxLength={20} disabled={disabled} onChange={e => set({ passport: upper(e.target.value) })} />}
+          </TextField>
+          <TextField label="Aloqasi" description="Ixtiyoriy. Masalan, «Izzatning tanishi».">
+            {id => <Input id={id} name="relation" value={value.relation} autoComplete="off" maxLength={120} disabled={disabled} onChange={e => set({ relation: e.target.value })} />}
           </TextField>
         </div>
       </div>
@@ -146,7 +149,7 @@ export function BuyerPicker({ value, onChange, disabled }: { value: Buyer; onCha
           {busy && <Spinner data-icon="inline-start" />}
           Qidirish
         </Button>
-        <Button type="button" variant="outline" disabled={busy || disabled} onClick={() => onChange({ kind: "new", name: "", phone: "+998", passport: "" })}>
+        <Button type="button" variant="outline" disabled={busy || disabled} onClick={() => onChange({ kind: "new", name: "", phone: "+998", relation: "", passport: "" })}>
           <UserPlusIcon data-icon="inline-start" />
           Yangi xaridor
         </Button>

@@ -7,19 +7,22 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
 type Context={params:Promise<{id:string}>};
-export async function GET(_request:Request,{params}:Context){
+export async function GET(request:Request,{params}:Context){
  try{
  const {id}=await params;if(!isUuid(id))return reply({error:"Buyurtma topilmadi"},404);
- const store=configuredStoreId();if(!await requireStoreRole(store,["owner","admin","seller"]))return reply({error:"Ruxsat yo‘q"},403);
+ const store=configuredStoreId();const member=await requireStoreRole(store,["owner","admin","seller"]);if(!member)return reply({error:"Ruxsat yo‘q"},403);
+ // ?contract=1 returns the full phone for the contract file; each such read is audited.
+ const contract=new URL(request.url).searchParams.get("contract")==="1";
  // The module being switched off is a normal answer, so the page can say so instead of hiding the step.
  if(process.env.CUSTOMER_RECORDS_ENABLED!=="true"){
   const found=await database().query("SELECT 1 FROM orders WHERE store_id=$1 AND id=$2",[store,id]);
   return found.rowCount?reply({enabled:false,customer:null}):reply({error:"Buyurtma topilmadi"},404);
  }
  const keys=customerConfig();
- const {rows}=await database().query("SELECT o.id AS order_id,c.id,c.name_cipher,c.phone_cipher,c.passport_cipher IS NOT NULL AS has_passport FROM orders o LEFT JOIN customers c ON c.store_id=o.store_id AND c.id=o.customer_record_id WHERE o.store_id=$1 AND o.id=$2",[store,id]);
+ const {rows}=await database().query("SELECT o.id AS order_id,c.id,c.name_cipher,c.phone_cipher,c.relation_cipher,c.passport_cipher IS NOT NULL AS has_passport FROM orders o LEFT JOIN customers c ON c.store_id=o.store_id AND c.id=o.customer_record_id WHERE o.store_id=$1 AND o.id=$2",[store,id]);
  if(!rows.length)return reply({error:"Buyurtma topilmadi"},404);
- return reply({enabled:true,customer:rows[0].id?customerSummary(rows[0],store,keys.encryption):null});
+ if(contract&&rows[0].id)await database().query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'customer_contract_viewed','order',$3)",[store,member.account_id,id]);
+ return reply({enabled:true,customer:rows[0].id?customerSummary(rows[0],store,keys.encryption,contract):null});
  }catch{return reply({error:"Mijozlar moduli sozlanmagan yoki vaqtincha ishlamayapti"},503);}
 }
 export async function PUT(request:Request,{params}:Context){

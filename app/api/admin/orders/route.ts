@@ -2,6 +2,8 @@ import {NextResponse} from "next/server";
 import {database,configuredStoreId} from "../../../../lib/server/db";
 import {requireStoreRole} from "../../../../lib/server/auth";
 import {isUuid,sameOrigin,smallJson,privateHeaders} from "../../../../lib/server/http";
+import {customerConfig} from "../../../../lib/server/customers";
+import {unseal,fieldContext} from "../../../../lib/server/customer-crypto";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const response=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
@@ -12,7 +14,8 @@ export async function GET(request:Request){
   const params = new URL(request.url).searchParams;
   const after = params.get("after");
   const status = params.get("status") || null;
-  const search = params.get("q")?.trim().toLowerCase() || null;
+  // "94", "№94" and "#94" find order №94; hex text still matches the id.
+  const search = params.get("q")?.trim().toLowerCase().replace(/^[№#]\s*/,"") || null;
   if ((after !== null && !isUuid(after)) || (status && !["new","in_progress","cancelled"].includes(status))
     || (search && !/^[0-9a-f-]{1,36}$/.test(search))) {
     return response({error:"Buyurtma raqami yoki filtrni tekshiring"},400);
@@ -21,19 +24,28 @@ export async function GET(request:Request){
     `WITH page AS (
        SELECT o.* FROM orders o WHERE o.store_id=$1
          AND ($2::text IS NULL OR o.request_status=$2)
-         AND ($3::text IS NULL OR strpos(o.id::text,$3)>0)
+         AND ($3::text IS NULL OR strpos(o.id::text,$3)>0 OR ($3 ~ '^[0-9]{1,9}$' AND o.number=$3::integer))
          AND ($4::uuid IS NULL OR (o.created_at,o.id) < (
            SELECT created_at,id FROM orders WHERE store_id=$1 AND id=$4))
        ORDER BY o.created_at DESC,o.id DESC LIMIT 101
      )
-     SELECT o.id,o.source,o.request_status,o.sale_status,o.fulfillment_status,o.revision,
-       o.currency,o.created_at,(SELECT w.reference FROM website_checkouts w WHERE w.store_id=o.store_id AND w.id=o.website_checkout_id) AS website_reference,COALESCE((
+     SELECT o.id,o.number,o.source,o.request_status,o.sale_status,o.fulfillment_status,o.revision,
+       o.currency,o.created_at,(SELECT w.reference FROM website_checkouts w WHERE w.store_id=o.store_id AND w.id=o.website_checkout_id) AS website_reference,
+       cu.id AS customer_id,cu.name_cipher AS customer_cipher,wc.id AS checkout_id,wc.name_cipher AS checkout_cipher,
+       (SELECT p.name||CASE WHEN count(*) OVER ()>1 THEN ' +'||(count(*) OVER ()-1) ELSE '' END FROM order_items i JOIN variants v ON v.store_id=i.store_id AND v.id=i.variant_id JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id
+         WHERE i.store_id=o.store_id AND i.order_id=o.id ORDER BY i.id LIMIT 1) AS product,COALESCE((
          SELECT SUM(i.unit_price_uzs::numeric*i.quantity) FROM order_items i
          WHERE i.store_id=o.store_id AND i.order_id=o.id
-       ),0)::text AS total_uzs FROM page o ORDER BY o.created_at DESC,o.id DESC`,
+       ),0)::text AS total_uzs FROM page o
+       LEFT JOIN customers cu ON cu.store_id=o.store_id AND cu.id=o.customer_record_id
+       LEFT JOIN website_checkouts wc ON wc.store_id=o.store_id AND wc.id=o.website_checkout_id
+       ORDER BY o.created_at DESC,o.id DESC`,
     [storeId,status,search,after]
   );
-  const items = rows.slice(0,100);
+  // Buyer names are sealed; open them here when the customer module is on, otherwise leave them out.
+  let key:Buffer|null=null;try{key=customerConfig().encryption;}catch{}
+  const open=(cipher:string|null,id:string|null)=>{if(!key||!cipher||!id)return null;try{return unseal(key,cipher,fieldContext(storeId,id,"name"));}catch{return null;}};
+  const items = rows.slice(0,100).map(({customer_id,customer_cipher,checkout_id,checkout_cipher,...o})=>({...o,customer_name:open(customer_cipher,customer_id)??open(checkout_cipher,checkout_id)}));
   return response({items,next:rows.length>100 ? items[99].id : null});
  }catch{return response({error:"Xizmat vaqtincha ishlamayapti"},503);}
 }

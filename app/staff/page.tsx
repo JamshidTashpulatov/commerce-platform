@@ -3,18 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, EyeIcon, PencilIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { EmptyState, ErrorState, LoadingBlock, Money, PageHeader, RefreshButton, StatusBadge, TableFrame, formatStamp } from "@/components/admin/kit";
 import { orderState } from "@/components/admin/order-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Segmented } from "@/components/admin/choice";
-import { requestLabels, sourceLabels, staffFetch, type StaffOrder } from "@/lib/staff-client";
+import { requestLabels, staffFetch, type StaffOrder } from "@/lib/staff-client";
 import { cn } from "@/lib/utils";
 
 type Page = { items: StaffOrder[]; next: string | null };
-const shortId = (id: string) => id.slice(0, 8);
 const href = (id: string) => "/staff/orders/" + id;
 
 export default function StaffInbox() {
@@ -80,7 +79,7 @@ export default function StaffInbox() {
             placeholder="Buyurtma raqami"
             autoComplete="off"
             spellCheck={false}
-            className="pl-8 font-mono placeholder:font-sans"
+            className="pl-8 tabular-nums"
             value={query}
             maxLength={36}
             onChange={e => {
@@ -123,15 +122,14 @@ export default function StaffInbox() {
               const state = orderState(o);
               return (
                 <li key={o.id}>
-                  <Link href={href(o.id)} className="flex flex-col gap-1.5 px-4 py-3 outline-none focus-visible:bg-muted active:bg-muted" aria-label={`Buyurtma ${shortId(o.id)}, ${state.label}`}>
+                  <Link href={href(o.id)} className="flex flex-col gap-1.5 px-4 py-3 outline-none focus-visible:bg-muted active:bg-muted" aria-label={`Buyurtma №${o.number}, ${state.label}`}>
                     <span className="flex items-center justify-between gap-3">
-                      <span className="font-mono text-sm font-medium">{shortId(o.id)}</span>
+                      <span className="text-sm font-medium tabular-nums">№{o.number}</span>
                       <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
                     </span>
                     <span className="flex items-baseline justify-between gap-3 text-sm">
                       <span className="truncate text-muted-foreground">
-                        {formatStamp(o.created_at)} · {sourceLabels[o.source]}
-                        {o.website_reference ? " · " + o.website_reference : ""}
+                        {[o.customer_name, o.product, formatStamp(o.created_at)].filter(Boolean).join(" · ")}
                       </span>
                       <Money value={o.total_uzs ?? "0"} className="font-medium" />
                     </span>
@@ -145,11 +143,15 @@ export default function StaffInbox() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Buyurtma</TableHead>
-                    <TableHead>Sana</TableHead>
-                    <TableHead>Manba</TableHead>
-                    <TableHead>Holat</TableHead>
+                    <TableHead className="w-16">№</TableHead>
+                    <TableHead>Mijoz</TableHead>
+                    <TableHead>Mahsulot</TableHead>
                     <TableHead className="text-right">Summa</TableHead>
+                    <TableHead>Sana</TableHead>
+                    <TableHead>Holat</TableHead>
+                    <TableHead className="w-20">
+                      <span className="sr-only">Amallar</span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -166,20 +168,29 @@ export default function StaffInbox() {
                         }}
                       >
                         <TableCell>
-                          <Link href={href(o.id)} onClick={e => e.stopPropagation()} className="font-mono font-medium underline-offset-4 hover:underline focus-visible:underline" aria-label={"Buyurtma " + o.id}>
-                            {shortId(o.id)}
+                          <Link href={href(o.id)} onClick={e => e.stopPropagation()} className="font-medium tabular-nums underline-offset-4 hover:underline focus-visible:underline" aria-label={"Buyurtma №" + o.number}>
+                            №{o.number}
                           </Link>
+                        </TableCell>
+                        <TableCell className="max-w-48 truncate">{o.customer_name ?? <span className="text-muted-foreground">{o.website_reference ?? "—"}</span>}</TableCell>
+                        <TableCell className="max-w-64 truncate">{o.product ?? "—"}</TableCell>
+                        <TableCell className="text-right font-medium">
+                          <Money value={o.total_uzs ?? "0"} />
                         </TableCell>
                         <TableCell className="text-muted-foreground tabular-nums">{formatStamp(o.created_at)}</TableCell>
                         <TableCell>
-                          {sourceLabels[o.source]}
-                          {o.website_reference && <span className="ml-1.5 font-mono text-muted-foreground">{o.website_reference}</span>}
-                        </TableCell>
-                        <TableCell>
                           <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
                         </TableCell>
-                        <TableCell className="text-right font-medium">
-                          <Money value={o.total_uzs ?? "0"} />
+                        <TableCell className="py-1 text-right">
+                          {/* Both open the order: it is where payments, the buyer and the schedule are changed. */}
+                          <span className="inline-flex gap-0.5" onClick={e => e.stopPropagation()}>
+                            <Link href={href(o.id)} className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`№${o.number}: ko‘rish`} title="Ko‘rish">
+                              <EyeIcon />
+                            </Link>
+                            <Link href={href(o.id)} className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`№${o.number}: tahrirlash`} title="Tahrirlash">
+                              <PencilIcon />
+                            </Link>
+                          </span>
                         </TableCell>
                       </TableRow>
                     );

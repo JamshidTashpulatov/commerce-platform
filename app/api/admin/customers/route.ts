@@ -25,7 +25,7 @@ export async function POST(request:Request){
     const row=await c.query("SELECT passport_cipher IS NOT NULL AS has_passport FROM customers WHERE store_id=$1 AND id=$2 FOR UPDATE",[store,id]);
     if(!row.rowCount){await c.query("ROLLBACK");return reply({error:"Mijoz topilmadi"},404);}
     if(row.rows[0].has_passport){await c.query("ROLLBACK");return reply({error:"Bu mijozda pasport ma’lumoti bor. Uni almashtirib bo‘lmaydi."},409);}
-    const saved=await c.query("UPDATE customers SET passport_cipher=$3 WHERE store_id=$1 AND id=$2 RETURNING id,name_cipher,phone_cipher,passport_cipher IS NOT NULL AS has_passport",[store,id,seal(keys.encryption,passport,fieldContext(store,id,"passport"))]);
+    const saved=await c.query("UPDATE customers SET passport_cipher=$3 WHERE store_id=$1 AND id=$2 RETURNING id,name_cipher,phone_cipher,relation_cipher,passport_cipher IS NOT NULL AS has_passport",[store,id,seal(keys.encryption,passport,fieldContext(store,id,"passport"))]);
     await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'customer_passport_added','customer',$3)",[store,member.account_id,id]);
     await c.query("COMMIT");return reply({customer:customerSummary(saved.rows[0],store,keys.encryption)});
    }catch{await c.query("ROLLBACK");return reply({error:"Pasport ma’lumotini saqlab bo‘lmadi"},503);}finally{c.release();}
@@ -35,7 +35,9 @@ export async function POST(request:Request){
  if(!b||!phone||!["find","create"].includes(String(b.action)))return reply({error:"Telefon raqamini xalqaro formatda kiriting"},400);
  const name=typeof b.name==="string"?b.name.trim():"";
  const passport=typeof b.passport==="string"?b.passport.trim().toUpperCase():"";
+ const relation=typeof b.relation==="string"?b.relation.trim():"";
  if(b.action==="create"&&(name.length<2||name.length>120||(passport&&!/^[A-Z0-9]{6,20}$/.test(passport))))return reply({error:"Ism yoki hujjat raqamini tekshiring"},400);
+ if(relation.length>120)return reply({error:"«Aloqasi» 120 belgidan oshmasin"},400);
  try{
  const store=configuredStoreId();const member=await requireStoreRole(store,["owner","admin","seller"]);if(!member)return reply({error:"Ruxsat yo‘q"},403);
  const keys=customerConfig();const hash=lookupPhone(keys.lookup,store,phone);
@@ -43,12 +45,12 @@ export async function POST(request:Request){
  try{
  await c.query("BEGIN");
  if(b.action==="find"){
- const result=await c.query("SELECT id,name_cipher,phone_cipher,passport_cipher IS NOT NULL AS has_passport FROM customers WHERE store_id=$1 AND phone_lookup=$2",[store,hash]);
+ const result=await c.query("SELECT id,name_cipher,phone_cipher,relation_cipher,passport_cipher IS NOT NULL AS has_passport FROM customers WHERE store_id=$1 AND phone_lookup=$2",[store,hash]);
  const item=result.rows[0]?customerSummary(result.rows[0],store,keys.encryption):null;
  await c.query("COMMIT");return reply({customer:item});
  }
  const id=randomUUID();
- const result=await c.query("INSERT INTO customers(id,store_id,name_cipher,phone_cipher,phone_lookup,passport_cipher,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(store_id,phone_lookup) DO NOTHING RETURNING id,name_cipher,phone_cipher,passport_cipher IS NOT NULL AS has_passport",[id,store,seal(keys.encryption,name,fieldContext(store,id,"name")),seal(keys.encryption,phone,fieldContext(store,id,"phone")),hash,passport?seal(keys.encryption,passport,fieldContext(store,id,"passport")):null,member.account_id]);
+ const result=await c.query("INSERT INTO customers(id,store_id,name_cipher,phone_cipher,phone_lookup,passport_cipher,relation_cipher,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(store_id,phone_lookup) DO NOTHING RETURNING id,name_cipher,phone_cipher,relation_cipher,passport_cipher IS NOT NULL AS has_passport",[id,store,seal(keys.encryption,name,fieldContext(store,id,"name")),seal(keys.encryption,phone,fieldContext(store,id,"phone")),hash,passport?seal(keys.encryption,passport,fieldContext(store,id,"passport")):null,relation?seal(keys.encryption,relation,fieldContext(store,id,"relation")):null,member.account_id]);
  if(!result.rowCount){await c.query("ROLLBACK");return reply({error:"Ushbu telefon raqamli mijoz mavjud. Qidiruvdan foydalaning."},409);}
  await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'customer_created','customer',$3)",[store,member.account_id,id]);
  const item=customerSummary(result.rows[0],store,keys.encryption);await c.query("COMMIT");return reply({customer:item},201);
