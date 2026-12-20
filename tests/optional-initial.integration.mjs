@@ -48,12 +48,12 @@ test("an instalment may be agreed with any initial payment from zero up to less 
     const saved=async o=>(await call(o.path+"/payments","GET",undefined,seller)).data.terms;
     const activate=o=>call(o.path+"/installments","POST",{action:"activate",months:3,firstDate:"2027-01-31"},seller);
 
-    // 1. No initial payment: the whole cost of 1000 is financed. Markup 1000 × 4% × 3 = 120, total 1120.
+    // 1. No initial payment: the whole cost of 1000 is financed. 1120 over 3 months is 373.33, so every month is 373 and the markup 119.
     {
       const o=await order();
       assert.equal((await terms(o,"0")).status,201);
       const t=await saved(o);
-      assert.deepEqual([t.initial_due_uzs,t.financed_principal_uzs,t.markup_uzs,t.agreed_total_uzs,t.minimum_initial_bps],["0","1000","120","1120",2500]);
+      assert.deepEqual([t.initial_due_uzs,t.financed_principal_uzs,t.markup_uzs,t.agreed_total_uzs,t.minimum_initial_bps],["0","1000","119","1119",2500]);
       // There is no initial receipt to record.
       const none=await call(o.path+"/payments","POST",{action:"receipt",amount:"100",method:"cash",date,key:randomUUID()},seller);
       assert.equal(none.status,409);assert.match(none.data.error,/boshlang‘ich to‘lov yo‘q/);
@@ -109,10 +109,10 @@ test("an instalment may be agreed with any initial payment from zero up to less 
       assert.equal(await saved(o),null);
       assert.equal((await terms(o,"300")).status,201);
       const t=await saved(o);
-      assert.deepEqual([t.initial_due_uzs,t.financed_principal_uzs,t.markup_uzs,t.agreed_total_uzs],["300","700","84","1084"]);
+      assert.deepEqual([t.initial_due_uzs,t.financed_principal_uzs,t.markup_uzs,t.agreed_total_uzs],["300","700","83","1083"]);
       // Terms can still be changed before any payment, also to no initial at all.
       assert.equal((await terms(o,"0")).status,201);
-      assert.equal((await saved(o)).agreed_total_uzs,"1120");
+      assert.equal((await saved(o)).agreed_total_uzs,"1119");
     }
   }finally{await pool.end();}
 });
