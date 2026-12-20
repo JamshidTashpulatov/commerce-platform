@@ -63,29 +63,21 @@ test("the initial payment returns to investors in proportion to funding, compute
     };
     const monthly=(o,amount="155")=>call(o.path+"/installments","POST",{action:"receipt",scheduleId:o.rows[0].id,amount,date,method:"cash",key:randomUUID()},seller);
 
-    // 1. The system computes 100 for each of the five investors; a typed split is refused.
+    // 1. Confirming the sale returns the initial payment on its own: 100 to each of the five investors.
     {
       const o=await soldOrder(["500"]);const returns=o.path+"/capital-returns";
+      assert.deepEqual(await returnsOf(o.id,o.investors),["100","100","100","100","100"]);
       const view=(await call(returns,"GET",undefined,admin)).data;
       assert.equal(view.correction,null);
-      assert.deepEqual(view.receipts[0].shares,o.investors.map(i=>({account_id:i.id,amount_uzs:"100"})));
+      assert.equal(view.receipts[0].posted,true);
       const receiptId=view.receipts[0].id;
-      // The seller sees the same computed shares but cannot confirm them.
-      assert.deepEqual((await call(returns,"GET",undefined,seller)).data.receipts[0].shares,view.receipts[0].shares);
       assert.equal((await call(returns,"POST",{receiptId},seller)).status,403);
-      // A monthly payment before the return is confirmed tells the seller who must do what.
-      const early=await monthly(o);
-      assert.equal(early.status,409);assert.match(early.data.error,/hali investorlarga taqsimlanmagan.*Kapital qaytimi/);
-      const typed=await call(returns,"POST",{receiptId,entries:[{accountId:o.investors[0].id,amount:"250"},{accountId:o.investors[1].id,amount:"250"}]},admin);
-      assert.equal(typed.status,400);assert.match(typed.data.error,/tizim hisoblaydi/);
-      assert.deepEqual(await returnsOf(o.id,o.investors),["0","0","0","0","0"]);
-      assert.equal((await call(returns,"POST",{receiptId},admin)).status,201);
-      assert.deepEqual(await returnsOf(o.id,o.investors),["100","100","100","100","100"]);
+      // Confirming again by hand only repeats it; a different split is refused.
       const again=await call(returns,"POST",{receiptId},admin);
       assert.equal(again.status,200);assert.equal(again.data.repeated,true);
       assert.equal((await call(returns,"POST",{receiptId,entries:[{accountId:o.investors[0].id,amount:"500"}]},admin)).status,409);
       assert.deepEqual(await returnsOf(o.id,o.investors),["100","100","100","100","100"]);
-      // The first monthly payment of 155 is now accepted: 125 principal and 30 profit, 25 and 6 each.
+      // The first monthly payment of 155 is accepted at once: 125 principal and 30 profit, 25 and 6 each.
       assert.equal((await monthly(o)).status,201);
       const credits=(await pool.query("SELECT principal_uzs::text AS p,profit_uzs::text AS f FROM investor_monthly_allocations WHERE store_id=$1 AND order_id=$2",[storeId,o.id])).rows;
       assert.deepEqual(credits,Array(5).fill({p:"25",f:"6"}));
@@ -93,14 +85,9 @@ test("the initial payment returns to investors in proportion to funding, compute
 
     // 2. An initial paid in two parts (300, then 200) is returned 60 and then 40 to each investor.
     {
-      const o=await soldOrder(["300","200"]);const returns=o.path+"/capital-returns";
-      const first=(await call(returns,"GET",undefined,admin)).data.receipts;
-      assert.deepEqual(first.map(r=>r.amount_uzs),["300","200"]);
-      assert.deepEqual(first[0].shares.map(x=>x.amount_uzs),["60","60","60","60","60"]);
-      assert.equal((await call(returns,"POST",{receiptId:first[0].id},admin)).status,201);
-      const second=(await call(returns,"GET",undefined,admin)).data.receipts[1];
-      assert.deepEqual(second.shares.map(x=>x.amount_uzs),["40","40","40","40","40"]);
-      assert.equal((await call(returns,"POST",{receiptId:second.id},admin)).status,201);
+      const o=await soldOrder(["300","200"]);
+      const byReceipt=(await pool.query("SELECT r.amount_uzs::text AS paid,array_agg(i.amount_uzs::text ORDER BY i.investor_account_id) AS shares FROM order_manual_receipts r JOIN investor_initial_returns i ON i.store_id=r.store_id AND i.receipt_id=r.id WHERE r.store_id=$1 AND r.order_id=$2 GROUP BY r.id,r.amount_uzs,r.created_at ORDER BY r.created_at",[storeId,o.id])).rows;
+      assert.deepEqual(byReceipt,[{paid:"300",shares:Array(5).fill("60")},{paid:"200",shares:Array(5).fill("40")}]);
       assert.deepEqual(await returnsOf(o.id,o.investors),["100","100","100","100","100"]);
       assert.equal((await monthly(o)).status,201);
     }
@@ -111,6 +98,8 @@ test("the initial payment returns to investors in proportion to funding, compute
     {
       const o=await soldOrder(["500"]);const returns=o.path+"/capital-returns";const [a,b]=o.investors;
       const receiptId=(await call(returns,"GET",undefined,admin)).data.receipts[0].id;
+      // The sale split it proportionally on its own; an older order written by hand is simulated here.
+      await pool.query("DELETE FROM investor_initial_returns WHERE store_id=$1 AND receipt_id=$2",[storeId,receiptId]);
       const typedAt="2026-01-15T10:00:00.000Z";
       for(const investor of [a,b])await pool.query("INSERT INTO investor_initial_returns(store_id,order_id,receipt_id,investor_account_id,amount_uzs,recorded_by,created_at) VALUES($1,$2,$3,$4,250,$5,$6)",
         [storeId,o.id,receiptId,investor.id,admin.id,typedAt]);

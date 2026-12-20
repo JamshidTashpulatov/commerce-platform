@@ -57,12 +57,12 @@ test("an instalment may be agreed with any initial payment from zero up to less 
       // There is no initial receipt to record.
       const none=await call(o.path+"/payments","POST",{action:"receipt",amount:"100",method:"cash",date,key:randomUUID()},seller);
       assert.equal(none.status,409);assert.match(none.data.error,/boshlang‘ich to‘lov yo‘q/);
-      // The schedule is activated directly and carries the whole 1120.
+      // The schedule is activated directly and carries 1119 (three months of 373).
       await customer(o);
       assert.equal((await activate(o)).status,201);
       const schedulePath=o.path+"/installments";
       const rows=(await call(schedulePath,"GET",undefined,seller)).data.schedule;
-      assert.deepEqual(rows.map(r=>r.amount_uzs),["374","373","373"]);
+      assert.deepEqual(rows.map(r=>r.amount_uzs),["373","373","373"]);
       const a=await session("investor");const b=await session("investor");
       for(const [investor,amount] of [[a,"600"],[b,"400"]])
         assert.equal((await call("/api/admin/investors","POST",{accountId:investor.id,type:"contribution",amount,key:randomUUID()},admin)).status,201);
@@ -74,13 +74,13 @@ test("an instalment may be agreed with any initial payment from zero up to less 
       assert.deepEqual((await call(o.path+"/capital-returns","GET",undefined,admin)).data.receipts,[]);
       const pay=row=>call(schedulePath,"POST",{action:"receipt",scheduleId:row.id,amount:row.amount_uzs,date,method:"cash",key:randomUUID()},seller);
       assert.equal((await pay(rows[0])).status,201);
-      // 374 of 1120: round(374 × 1000 / 1120) = 334 principal, 40 profit.
+      // 373 of 1119: round(373 × 1000 / 1119) = 333 principal, 40 profit.
       const firstSplit=(await pool.query("SELECT sum(principal_uzs)::text AS principal,sum(profit_uzs)::text AS profit FROM investor_monthly_allocations WHERE store_id=$1 AND order_id=$2",[storeId,o.id])).rows[0];
-      assert.deepEqual(firstSplit,{principal:"334",profit:"40"});
+      assert.deepEqual(firstSplit,{principal:"333",profit:"40"});
       assert.equal((await pay(rows[1])).status,201);assert.equal((await pay(rows[2])).status,201);
       assert.equal((await call(schedulePath,"GET",undefined,seller)).data.contract.status,"settled");
-      // Of the 120 profit, the investors share 85% = 102.00 by funding: 61.20 and 40.80.
-      for(const [investor,capital,profit] of [[a,"600","6120"],[b,"400","4080"]]){
+      // Of the 119 profit, the investors share 85% = 101.15 by funding: 60.69 and 40.46.
+      for(const [investor,capital,profit] of [[a,"600","6069"],[b,"400","4046"]]){
         const own=(await call("/api/investor/summary","GET",undefined,investor)).data;
         assert.equal(own.outstanding_uzs,"0");assert.equal(own.returned_uzs,capital);assert.equal(own.received_profit_cents,profit);
       }

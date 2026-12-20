@@ -61,13 +61,15 @@ test("the order page reads a per-investor table and a history, for staff only",a
 
     const fundedView=(await table(seller)).data;
     assert.equal(fundedView.fully_funded,true);assert.equal(fundedView.cost,"1250");
-    assert.deepEqual(fundedView.investors.map(r=>[r.invested_uzs,r.share_bps,r.initial_returned_uzs,r.outstanding_uzs]),Array(5).fill(["250",2000,"0","250"]));
-    assert.deepEqual(fundedView.totals,{invested_uzs:"1250",initial_returned_uzs:"0",monthly_principal_uzs:"0",profit_cents:"0",outstanding_uzs:"1250"});
+    assert.deepEqual(fundedView.investors.map(r=>[r.invested_uzs,r.share_bps,r.initial_returned_uzs,r.outstanding_uzs]),Array(5).fill(["250",2000,"100","150"]));
+    assert.deepEqual(fundedView.totals,{invested_uzs:"1250",initial_returned_uzs:"500",monthly_principal_uzs:"0",profit_cents:"0",outstanding_uzs:"750"});
 
     // The stuck-order case: 250 and 250 written to two investors, nothing to the other three.
     // The table says so and shows what each investor should have: 100.
     const receipt=(await call(path+"/capital-returns","GET",undefined,admin)).data.receipts[0].id;
     const [a,b]=investors;
+    // The sale split it proportionally on its own; an older order written by hand is simulated here.
+    await pool.query("DELETE FROM investor_initial_returns WHERE store_id=$1 AND receipt_id=$2",[storeId,receipt]);
     for(const i of [a,b])await pool.query("INSERT INTO investor_initial_returns(store_id,order_id,receipt_id,investor_account_id,amount_uzs,recorded_by) VALUES($1,$2,$3,$4,250,$5)",[storeId,order.data.id,receipt,i.id,admin.id]);
     const wrong=(await table(admin)).data;
     assert.equal(wrong.initial_mismatch,true);

@@ -143,7 +143,8 @@ test("profit is distributed automatically: funds, investors by tariff, founders"
       assert.equal((await call(path+"/funding","PUT",{allocations:[{accountId:azam.id,amount:"1000"}]},admin)).status,200);
       assert.equal((await call(path+"/sale","POST",{revision:(await call(path,"GET",undefined,seller)).data.order.revision},seller)).status,200);
       const initial=(await call(path+"/capital-returns","GET",undefined,admin)).data.receipts[0];
-      assert.equal((await call(path+"/capital-returns","POST",{receiptId:initial.id},admin)).status,201);
+      // Confirming the sale already returned the initial payment; confirming again only repeats it.
+      assert.equal((await call(path+"/capital-returns","POST",{receiptId:initial.id},admin)).status,200);
       // The initial payment is principal only: nothing is distributed yet.
       assert.equal((await ledger(order.data.id)).total,0n);
       const rows=(await call(path+"/installments","GET",undefined,seller)).data.schedule;

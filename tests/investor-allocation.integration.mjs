@@ -65,7 +65,7 @@ test("a partial installment receipt credits only the investors who funded the so
     assert.equal((await call(path+"/sale","POST",{revision},seller)).status,200);
     const initialReceipt=(await call(path+"/capital-returns","GET",undefined,admin)).data.receipts[0];
     assert.equal((await call(path+"/capital-returns","POST",
-      {receiptId:initialReceipt.id,entries:[{accountId:a.id,amount:"1500000"},{accountId:b.id,amount:"1000000"}]},admin)).status,201);
+      {receiptId:initialReceipt.id,entries:[{accountId:a.id,amount:"1500000"},{accountId:b.id,amount:"1000000"}]},admin)).status,200);
 
     const allocations=async receiptId=>Object.fromEntries((await pool.query(
       "SELECT investor_account_id,principal_uzs,profit_uzs FROM investor_monthly_allocations WHERE store_id=$1 AND receipt_id=$2",
