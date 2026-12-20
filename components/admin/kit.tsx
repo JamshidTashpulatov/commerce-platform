@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ArrowLeftIcon, ChevronDownIcon, InboxIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, CopyIcon, InboxIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -364,16 +364,44 @@ function ModalConfirm({ open, onOpenChange, title, description, confirmLabel, de
   );
 }
 
-export function SummaryList({ rows }: { rows: [string, ReactNode][] }) {
+/**
+ * Label–value rows with hairline dividers. With `copy`, a button in the top-right corner copies
+ * the rows as plain text ("label: value" per line) to paste into a chat with the buyer.
+ */
+export function SummaryList({ rows, copy = false }: { rows: [string, ReactNode][]; copy?: boolean }) {
+  const list = useRef<HTMLDListElement>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  async function copyRows() {
+    const lines = Array.from(list.current?.children ?? [], row => {
+      const [k, v] = Array.from(row.children, cell => (cell as HTMLElement).innerText.trim());
+      return `${k}: ${v}`;
+    });
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopied(true);
+    } catch {}
+  }
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
-      {rows.map(([k, v]) => (
-        <div key={k} className="col-span-2 grid grid-cols-subgrid">
-          <dt className="text-muted-foreground">{k}</dt>
-          <dd className="text-right font-medium tabular-nums">{v}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="relative rounded-lg bg-muted/50 text-sm">
+      <dl ref={list} className={cn("divide-y divide-border/70 px-3 py-0.5", copy && "pr-11")}>
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex items-baseline justify-between gap-4 py-2">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="text-right font-medium tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {copy && (
+        <Button type="button" variant="ghost" size="icon-sm" className="absolute top-1 right-1 text-muted-foreground" aria-label={copied ? "Nusxa olindi" : "Nusxalash"} onClick={copyRows}>
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </Button>
+      )}
+    </div>
   );
 }
 

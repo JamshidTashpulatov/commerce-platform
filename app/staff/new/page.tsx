@@ -222,7 +222,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
             <p className="text-sm text-muted-foreground">Mahsulot ombordan chiqarildi, to‘lov jadvali tuzildi. Jadvalni mijozga berish uchun yuklab oling.</p>
           </div>
         </div>
-        <SummaryList rows={finished.facts} />
+        <SummaryList copy rows={finished.facts} />
         <ScheduleTable rows={finished.rows} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ScheduleExport sheet={finished} />
@@ -355,7 +355,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
                 <TextField label="Muddat, oy">{id => <Input id={id} name="months" type="number" inputMode="numeric" min={1} max={60} className="tabular-nums" value={months} disabled={locked} onChange={e => setMonths(Number(e.target.value))} />}</TextField>
               </FormRow>
               {quote && (
-                <SummaryList
+                <SummaryList copy
                   rows={[
                     ["Qolgan tan narxi", <Money key="a" value={quote.principal} />],
                     ["Ustama, oyiga " + policy.monthlyMarkupBps / 100 + "%", <Money key="b" value={quote.markup} />],
@@ -370,7 +370,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
           {investors && principal !== null && (
             <div className="flex flex-col gap-3 border-t pt-4">
               <h3 className="text-sm font-semibold">
-                Investorlar <span className="font-normal text-muted-foreground">· ixtiyoriy, tan narxi <Money value={principal} /></span>
+                Investorlar
               </h3>
               <InvestorAllocator investors={investors} principal={principal} entries={entries} onChange={setEntries} disabled={locked} />
             </div>
@@ -410,7 +410,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
                 <TextField label="Birinchi oylik to‘lov sanasi" className="sm:max-w-xs">
                   {id => <Input id={id} name="first" type="date" min={today} value={first} disabled={locked} onChange={e => setFirst(e.target.value)} />}
                 </TextField>
-                <SummaryList
+                <SummaryList copy
                   rows={[
                     ["Mahsulot", product],
                     ["Mijoz", buyerName || "—"],
