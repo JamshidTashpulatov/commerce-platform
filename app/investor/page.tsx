@@ -11,10 +11,22 @@ import { CardList, CardListItem, DetailList, ErrorState, Figure, Figures, Loadin
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { brandName } from "@/lib/brand";
-import { saleLabels } from "@/lib/staff-client";
-import { toneFor } from "@/lib/ui/status-tone";
+import { orderState } from "@/components/admin/order-status";
+import type { StaffOrder } from "@/lib/staff-client";
+import { ContractView } from "@/components/investor-contract";
 
-type Summary = { received_profit_cents: string; company_share_cents: string; contributions_uzs: string; withdrawals_uzs: string; recorded_distributions_uzs: string; allocated_uzs: string; returned_uzs: string; outstanding_uzs: string; available_uzs: string; allocations: { order_id: string; amount_uzs: string; returned_uzs: string; outstanding_uzs: string; sale_status: string; created_at: string }[] };
+const formatPhone = (p: string) => (/^\+998\d{9}$/.test(p) ? `${p.slice(0, 4)} ${p.slice(4, 6)} ${p.slice(6, 9)} ${p.slice(9, 11)} ${p.slice(11)}` : p);
+
+type Summary = { profile?: { name: string | null; phone: string | null }; received_profit_cents: string; company_share_cents: string; contributions_uzs: string; withdrawals_uzs: string; recorded_distributions_uzs: string; allocated_uzs: string; returned_uzs: string; outstanding_uzs: string; available_uzs: string; allocations: Allocation[] };
+type Allocation = Pick<StaffOrder, "source" | "request_status" | "sale_status"> & { order_id: string; number: number; amount_uzs: string; returned_uzs: string; outstanding_uzs: string; payment_type: string | null; contract_status: string | null; has_contract: boolean; created_at: string };
+const stateBadge = (a: Allocation) => {
+  const s = orderState(a);
+  return (
+    <StatusBadge dot tone={s.tone}>
+      {s.label}
+    </StatusBadge>
+  );
+};
 
 /** Investor portal (Telegram mini app): read-only view of the signed-in investor's own capital. */
 export default function InvestorPage() {
@@ -59,8 +71,8 @@ export default function InvestorPage() {
           <div className="flex min-w-0 items-center gap-2">
             <BrandMark className="size-7 shrink-0" />
             <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold">Mening kapitalim</h1>
-              <p className="truncate text-xs text-muted-foreground">{brandName} · faqat ko‘rish uchun</p>
+              <h1 className="truncate text-base font-semibold">{data?.profile?.name ?? "Mening kapitalim"}</h1>
+              <p className="truncate text-xs text-muted-foreground">{data?.profile?.phone ? `${formatPhone(data.profile.phone)} · ${brandName}` : `${brandName} · faqat ko‘rish uchun`}</p>
             </div>
           </div>
           {!signedOut && <RefreshButton busy={loading} onClick={() => void load()} />}
@@ -96,6 +108,17 @@ export default function InvestorPage() {
               ]}
             />
 
+            {data.profile && (
+              <Section title="Mening ma’lumotlarim">
+                <DetailList
+                  rows={[
+                    ["Ism", data.profile.name ?? "—"],
+                    ["Telefon", <span key="p" className="tabular-nums">{data.profile.phone ? formatPhone(data.profile.phone) : "—"}</span>],
+                  ]}
+                />
+              </Section>
+            )}
+
             <Section title="Moliyalashtirilgan buyurtmalar" description="Faqat sizning hisobingizga tegishli qaydlar.">
               {data.allocations.length ? (
                 <>
@@ -109,19 +132,18 @@ export default function InvestorPage() {
                             <TableHead className="text-right">Ajratilgan</TableHead>
                             <TableHead className="text-right">Qaytgan</TableHead>
                             <TableHead className="text-right">Aylanmada</TableHead>
+                            <TableHead className="w-0"><span className="sr-only">To‘lov jadvali</span></TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {data.allocations.map(a => (
                             <TableRow key={a.order_id}>
                               <TableCell>
-                                <span className="font-medium tabular-nums">№ {a.order_id.slice(0, 8)}</span>
+                                <span className="font-medium tabular-nums">№ {a.number}</span>
                                 <span className="block text-xs text-muted-foreground tabular-nums">{formatStamp(a.created_at)}</span>
                               </TableCell>
                               <TableCell>
-                                <StatusBadge dot tone={toneFor("sale", a.sale_status)}>
-                                  {saleLabels[a.sale_status] ?? a.sale_status}
-                                </StatusBadge>
+                                {stateBadge(a)}
                               </TableCell>
                               <TableCell className="text-right">
                                 <Money value={a.amount_uzs} />
@@ -132,6 +154,7 @@ export default function InvestorPage() {
                               <TableCell className="text-right font-medium">
                                 <Money value={a.outstanding_uzs} />
                               </TableCell>
+                              <TableCell className="text-right">{a.has_contract && <ContractView orderId={a.order_id} number={a.number} />}</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -142,13 +165,12 @@ export default function InvestorPage() {
                     {data.allocations.map(a => (
                       <CardListItem
                         key={a.order_id}
-                        title={<span className="tabular-nums">№ {a.order_id.slice(0, 8)}</span>}
+                        title={<span className="tabular-nums">№ {a.number}</span>}
                         meta={
                           <>
                             <span className="tabular-nums">{formatStamp(a.created_at)}</span>
-                            <StatusBadge dot tone={toneFor("sale", a.sale_status)}>
-                              {saleLabels[a.sale_status] ?? a.sale_status}
-                            </StatusBadge>
+                            {stateBadge(a)}
+                            {a.has_contract && <ContractView orderId={a.order_id} number={a.number} compact />}
                           </>
                         }
                         value={<Money value={a.outstanding_uzs} />}

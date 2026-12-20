@@ -26,6 +26,26 @@ export function sealSignInPhone(store: string, accountId: string, phone: string)
 export function signInPhoneLookup(store: string, phone: string) {
   return lookupPhone(signInPhoneKeys().lookup, store, phone);
 }
+/** The whole sign-in phone, for the administrator's view of an investor's sign-in details. */
+export function fullSignInPhone(store: string, accountId: string, cipher: string) {
+  try {
+    return unseal(signInPhoneKeys().encryption, cipher, context(store, accountId));
+  } catch {
+    return null;
+  }
+}
+const passwordContext = (store: string, accountId: string) => fieldContext(store, accountId, "investor_password");
+/** A system-generated investor password, sealed so the administrator can read it again. */
+export function sealInvestorPassword(store: string, accountId: string, password: string) {
+  return seal(signInPhoneKeys().encryption, password, passwordContext(store, accountId));
+}
+export function unsealInvestorPassword(store: string, accountId: string, cipher: string) {
+  try {
+    return unseal(signInPhoneKeys().encryption, cipher, passwordContext(store, accountId));
+  } catch {
+    return null;
+  }
+}
 /** +998 ••• •• 67, the same shape customer phones are shown in. */
 export function maskedSignInPhone(store: string, accountId: string, cipher: string) {
   try {

@@ -149,8 +149,9 @@ test("an investor created by phone signs in only after Telegram delivers their o
     assert.equal((await call(accounts,"POST",{action:"setSignInPhone",accountId:bare.id,phone},admin.cookie)).status,409);
     assert.equal((await call(accounts,"POST",{action:"setSignInPhone",accountId:seller.id,phone:barePhone},admin.cookie)).status,404);
     assert.equal((await call(accounts,"POST",{action:"setSignInPhone",accountId:bare.id,phone:barePhone},admin.cookie)).status,201);
-    assert.equal((await call(accounts,"POST",{action:"setSignInPhone",accountId:bare.id,phone:barePhone},admin.cookie)).status,409);
-    assert.equal((await call(accounts,"POST",{action:"setSignInPhone",accountId:investorId,phone:"+998"+String(Math.floor(Math.random()*1e9)).padStart(9,"0")},admin.cookie)).status,409);
+    // A phone already set can be changed by the administrator, but never to another investor's number.
+    assert.equal((await call(accounts,"POST",{action:"setSignInPhone",accountId:investorId,phone:barePhone},admin.cookie)).status,409);
+    assert.equal((await call(accounts,"POST",{action:"setSignInPhone",accountId:investorId,phone:"+998"+String(Math.floor(Math.random()*1e9)).padStart(9,"0")},admin.cookie)).status,200);
     assert.equal((await contact({from:fourth,phone:barePhone})).status,200);
     assert.equal(await linked(bare.id),String(fourth));
     assert.equal((await login(initData(fourth))).data.role,"investor");
