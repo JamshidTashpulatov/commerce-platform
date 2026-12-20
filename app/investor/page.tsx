@@ -132,7 +132,7 @@ export default function InvestorPage() {
                             <TableHead className="text-right">Ajratilgan</TableHead>
                             <TableHead className="text-right">Qaytgan</TableHead>
                             <TableHead className="text-right">Aylanmada</TableHead>
-                            <TableHead className="w-0"><span className="sr-only">Shartnoma</span></TableHead>
+                            <TableHead className="w-0"><span className="sr-only">To‘lov jadvali</span></TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>

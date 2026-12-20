@@ -17,12 +17,14 @@ export type ContractSheet = {
   file: string;
 };
 
-const W = 1240;
-const PAD = 88;
-const FONT = "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'";
-const INK = "#0a0a0a";
-const MUTED = "#6b6b6b";
-const LINE = "#e7e5e4";
+// A till receipt: one narrow column in a monospaced face, dashed rules, black ink. Drawn at 3× so the
+// picture stays sharp when zoomed and in the PDF.
+const W = 640;
+const SCALE = 3;
+const PAD = 40;
+const MONO = "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace";
+const INK = "#000";
+const SOFT = "#3f3f46";
 
 /** 1250 → "1 250 $", as the shop writes it. */
 const usd = (v: string | bigint) => BigInt(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " $";
@@ -31,100 +33,127 @@ function phone(v: string) {
   const d = v.replace(/\D/g, "");
   return d.length === 12 && d.startsWith("998") ? `+998 ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10)}` : v;
 }
-const mark = (state?: string) => (state === "paid" ? "🟢" : state === "overdue" ? "🔴" : "🟡");
+const stateLabel = (state?: string) => (state === "paid" ? "To‘langan" : state === "overdue" ? "Kechikkan" : "Kutilmoqda");
 
 type Op = { h: number; paint: (g: CanvasRenderingContext2D, y: number) => void };
 
-/** Draws the contract on a white canvas at print resolution, top to bottom. */
+/** Draws the payment schedule as a till receipt on a white canvas, top to bottom. */
 export function drawContract(c: ContractSheet) {
   const months = c.rows.length;
   const sum = c.rows.reduce((a, r) => a + BigInt(r.amount_uzs), BigInt(0));
   const monthly = c.rows[0]?.amount_uzs ?? "0";
   const even = c.rows.every(r => r.amount_uzs === monthly);
+  const right = W - PAD;
   const ops: Op[] = [];
-  const text = (g: CanvasRenderingContext2D, value: string, x: number, y: number, font: string, color = INK) => {
-    g.font = `${font} ${FONT}`;
+  const font = (g: CanvasRenderingContext2D, size: number, weight = 400) => (g.font = `${weight} ${size}px ${MONO}`);
+  const put = (g: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, weight = 400, align: CanvasTextAlign = "left", color = INK) => {
+    font(g, size, weight);
     g.fillStyle = color;
+    g.textAlign = align;
     g.fillText(value, x, y);
-    return x + g.measureText(value).width;
   };
-  // "🟢 Label: value": the label muted, the value strong.
-  const fact = (emoji: string, label: string, value: string, size = 30) =>
-    ops.push({
-      h: size + 26,
-      paint: (g, y) => {
-        let x = PAD;
-        if (emoji) x = text(g, emoji + "  ", x, y, `400 ${size}px`);
-        x = text(g, label + ": ", x, y, `400 ${size}px`, MUTED);
-        text(g, value, x, y, `600 ${size}px`);
-      },
-    });
+  const center = (value: string, size: number, weight = 400, h = size + 14, color = INK) => ops.push({ h, paint: (g, y) => put(g, value, W / 2, y, size, weight, "center", color) });
   const gap = (h: number) => ops.push({ h, paint: () => {} });
-  const rule = () =>
+  const dashes = (double = false) =>
     ops.push({
-      h: 40,
+      h: 26,
       paint: (g, y) => {
-        g.fillStyle = LINE;
-        g.fillRect(PAD, y - 1, W - PAD * 2, 2);
+        g.strokeStyle = INK;
+        g.lineWidth = 1.5;
+        g.setLineDash([6, 5]);
+        for (const dy of double ? [-3, 3] : [0]) {
+          g.beginPath();
+          g.moveTo(PAD, y + dy);
+          g.lineTo(right, y + dy);
+          g.stroke();
+        }
+        g.setLineDash([]);
       },
     });
+  // "Label ........ value"; a long value wraps under itself, right-aligned.
+  const line = (label: string, value: string, size = 18, weight = 400) => {
+    const probe = document.createElement("canvas").getContext("2d")!;
+    font(probe, size, weight);
+    const room = W - PAD * 2 - probe.measureText(label + "  ").width;
+    const parts: string[] = [];
+    let current = "";
+    for (const word of value.split(" ")) {
+      const next = current ? current + " " + word : word;
+      if (current && probe.measureText(next).width > room) {
+        parts.push(current);
+        current = word;
+      } else current = next;
+    }
+    parts.push(current);
+    parts.forEach((part, i) =>
+      ops.push({
+        h: size + 12,
+        paint: (g, y) => {
+          if (i === 0) put(g, label, PAD, y, size, 400, "left", SOFT);
+          put(g, part, right, y, size, weight, "right");
+        },
+      }),
+    );
+  };
 
-  ops.push({ h: 60, paint: (g, y) => void text(g, `№${c.number} — Shartnoma`, PAD, y, "700 52px") });
-  ops.push({ h: 40, paint: (g, y) => void text(g, "Muddatli to‘lov shartnomasi", PAD, y, "400 26px", MUTED) });
-  gap(10);
-  rule();
+  center("TO‘LOV JADVALI", 30, 700, 44);
+  center(`Buyurtma № ${c.number}`, 20, 400, 32);
+  gap(6);
+  dashes();
   if (c.buyer) {
-    fact("🟢", "Ism-familiya", c.buyer.name);
-    if (c.buyer.relation) fact("🟢", "Aloqasi", c.buyer.relation);
-    if (c.buyer.phone) fact("📞", "Telefon raqami", phone(c.buyer.phone));
+    line("Mijoz", c.buyer.name);
+    if (c.buyer.relation) line("Aloqasi", c.buyer.relation);
+    if (c.buyer.phone) line("Telefon", phone(c.buyer.phone));
   }
-  fact("🟢", "Mahsulot", c.product);
-  gap(8);
-  rule();
-  if (c.cost) fact("", "Tan narxi", usd(c.cost));
-  fact("", "Boshlang‘ich to‘lov", usd(c.initial));
-  gap(12);
-  // The terms in one line, on a tinted band so they read first.
+  line("Mahsulot", c.product);
+  dashes();
+  if (c.cost) line("Tan narxi", usd(c.cost));
+  line("Boshlang‘ich to‘lov", usd(c.initial));
+  line("Muddat", `${months} oy`);
+  if (even) line("Oylik to‘lov", usd(monthly), 18, 700);
+  dashes();
+  // The schedule: month, date, amount, state in fixed columns.
+  const cols = { n: PAD, date: PAD + 44, sum: PAD + 340, state: right };
   ops.push({
-    h: 96,
+    h: 30,
     paint: (g, y) => {
-      g.fillStyle = "#eef4ff";
-      g.beginPath();
-      g.roundRect(PAD, y - 38, W - PAD * 2, 76, 16);
-      g.fill();
-      text(g, even ? `${months} ta to‘lov — ${usd(monthly)} dan` : `${months} ta to‘lov`, PAD + 28, y, "700 36px", "#1d4ed8");
+      put(g, "#", cols.n, y, 15, 700, "left", SOFT);
+      put(g, "SANA", cols.date, y, 15, 700, "left", SOFT);
+      put(g, "SUMMA", cols.sum, y, 15, 700, "right", SOFT);
+      put(g, "HOLAT", cols.state, y, 15, 700, "right", SOFT);
     },
   });
-  fact("", "Rassrochka to‘lovlari jami", usd(sum));
-  fact("", "Umumiy tushum", usd(BigInt(c.initial) + sum));
-  gap(8);
-  rule();
-  ops.push({ h: 56, paint: (g, y) => void text(g, "To‘lov jadvali:", PAD, y, "700 32px") });
-  for (const r of c.rows)
+  c.rows.forEach((r, i) =>
     ops.push({
-      h: 54,
+      h: 30,
       paint: (g, y) => {
-        let x = text(g, formatDay(r.due_date), PAD, y, "500 30px");
-        x = text(g, "  —  ", x, y, "400 30px", MUTED);
-        x = text(g, usd(r.amount_uzs), x, y, "700 30px");
-        text(g, "  " + mark(r.state), x, y, "400 30px");
+        put(g, String(i + 1), cols.n, y, 18);
+        put(g, formatDay(r.due_date), cols.date, y, 18);
+        put(g, usd(r.amount_uzs), cols.sum, y, 18, 700, "right");
+        put(g, stateLabel(r.state), cols.state, y, 16, r.state === "overdue" ? 700 : 400, "right", r.state === "paid" ? SOFT : INK);
       },
-    });
-  gap(16);
-  ops.push({ h: 40, paint: (g, y) => void text(g, "🟢 to‘langan    🟡 kutilmoqda    🔴 muddati o‘tgan", PAD, y, "400 22px", MUTED) });
+    }),
+  );
+  dashes();
+  line("Oylik to‘lovlar jami", usd(sum));
+  line("JAMI", usd(BigInt(c.initial) + sum), 24, 700);
+  dashes(true);
+  gap(4);
+  center("Rahmat!", 18, 400, 30, SOFT);
 
-  const top = PAD + 20;
-  const height = top + ops.reduce((a, o) => a + o.h, 0) + PAD - 20;
+  const top = PAD;
+  const height = top + ops.reduce((a, o) => a + o.h, 0) + PAD;
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = height;
+  canvas.width = W * SCALE;
+  canvas.height = height * SCALE;
   const g = canvas.getContext("2d")!;
+  g.scale(SCALE, SCALE);
   g.fillStyle = "#fff";
   g.fillRect(0, 0, W, height);
   g.textBaseline = "middle";
   let y = top;
   for (const o of ops) {
-    o.paint(g, y + o.h / 2 - 8);
+    o.paint(g, y + o.h / 2);
     y += o.h;
   }
   return canvas;

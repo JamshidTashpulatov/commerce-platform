@@ -24,6 +24,6 @@ export async function loadContract(orderId: string): Promise<ContractSheet> {
     cost: plan.terms?.cost_uzs ?? null,
     initial: plan.terms?.initial_due_uzs ?? "0",
     rows: plan.schedule,
-    file: `shartnoma-${o.order.number}`,
+    file: `tolov-jadvali-${o.order.number}`,
   };
 }
