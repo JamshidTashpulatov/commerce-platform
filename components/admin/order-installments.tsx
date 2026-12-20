@@ -7,6 +7,7 @@ import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingBlock, Money
 import { OrderCustomer, customersOffText } from "./order-customer";
 import { paymentMethods } from "./order-payments";
 import { ReceiptCorrectionDialog } from "./receipt-correction";
+import { ScheduleExport } from "./schedule-export";
 import { RecordBadge } from "./status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -323,8 +324,22 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
           </>
         ) : (
           <>
-            <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <StatusBadge tone={toneFor("contract", data.contract.status)}>{data.contract.status === "settled" ? "Yakunlangan" : "Faol jadval"}</StatusBadge>
+              <ScheduleExport
+                sheet={{
+                  title: "Buyurtma " + endpoint.split("/").pop()!.slice(0, 8),
+                  facts: data.terms
+                    ? [
+                        ["Nasiya jami", formatSum(data.terms.agreed_total_uzs)],
+                        ["Boshlang‘ich to‘lov", formatSum(data.terms.initial_due_uzs)],
+                        ["Muddat", `${data.schedule.length} oy`],
+                      ]
+                    : [],
+                  rows: data.schedule,
+                  file: "tolov-jadvali-" + endpoint.split("/").pop()!.slice(0, 8),
+                }}
+              />
             </div>
             <InlineError message={error} />
             <TableFrame>

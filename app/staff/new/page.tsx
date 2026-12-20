@@ -3,63 +3,100 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRightIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { ArrowRightIcon, CheckCircle2Icon, MinusIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
-import { BackLink, EmptyState, ErrorState, LoadingBlock, Money, MoneyInput, Notice, PageHeader, SummaryList, TextField, errorText } from "@/components/admin/kit";
+import { BackLink, EmptyState, ErrorState, LoadingBlock, Money, MoneyInput, Notice, PageHeader, SummaryList, TableFrame, TextField, errorText, formatDay, tashkentToday } from "@/components/admin/kit";
 import { Choice, Segmented } from "@/components/admin/choice";
 import { FormRow } from "@/components/admin/form-layout";
+import { InvestorAllocator, type AllocatorInvestor } from "@/components/admin/investor-allocator";
 import { BuyerPicker, passportOk, phoneDigits, type Buyer, type BuyerRecord } from "@/components/admin/new-order-buyer";
+import { ScheduleExport, type ScheduleSheet } from "@/components/admin/schedule-export";
 import { Stepper, type StepDef } from "@/components/admin/stepper";
+import { paymentMethods } from "@/components/admin/order-payments";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { buildSchedule } from "@/lib/installment-schedule";
 import { minimumInitial, priceInstallment, type PricingPolicy } from "@/lib/installment-pricing";
-import { staffFetch, type StaffVariant } from "@/lib/staff-client";
+import { formatMoney } from "@/lib/money";
+import { staffFetch, type StaffOrder, type StaffVariant } from "@/lib/staff-client";
 
-type Setup = { pricing_policy: PricingPolicy | null; customers_enabled: boolean };
+type Setup = { pricing_policy: PricingPolicy | null; customers_enabled: boolean; schedule_enabled: boolean; investors: AllocatorInvestor[] | null };
 const validSum = (s: string) => /^(0|[1-9][0-9]{0,8})$/.test(s);
 const positive = (s: string) => validSum(s) && BigInt(s) > BigInt(0);
 const variantLabel = (v: StaffVariant) => [v.name, v.storage_label, v.color].filter(Boolean).join(" · ");
+const zero = BigInt(0);
+
+/** The same day next month (the last day when the month is shorter): the default first due date. */
+function nextMonth(day: string) {
+  const [y, m, d] = day.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
+}
 
 /**
- * A new order in three steps: what and to whom, how it is paid, check. Nothing is written until the last
- * button; it then creates the order, links the buyer and saves the terms in turn. If one of the later calls
- * fails, the same button picks up where it stopped, so nothing is created twice. Investors, receipts and the
- * sale are done on the order page.
+ * A new order in four steps: product, buyer, payment (with investors and the initial payment), schedule.
+ * A cash sale ends at the payment step. Nothing is written until the last button; it then creates the
+ * order, links the buyer, saves the terms and investors, records the payment, builds the schedule and
+ * confirms the sale, in turn. If one call fails, the same button picks up where it stopped.
  */
 function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup }) {
   const router = useRouter();
+  const today = tashkentToday();
   const [variantId, setVariantId] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [buyer, setBuyer] = useState<Buyer>(null);
   const [type, setType] = useState<"cash" | "installment">("cash");
-  // The agreed sum follows the price until someone types their own.
+  // The agreed sum follows the price, and the cash received follows the agreed sum, until someone types their own.
   const [total, setTotal] = useState<string | null>(null);
+  const [received, setReceived] = useState<string | null>(null);
   const [cost, setCost] = useState("");
   const [initial, setInitial] = useState("0");
   const [months, setMonths] = useState(6);
+  const [first, setFirst] = useState(() => nextMonth(today));
+  const [method, setMethod] = useState("cash");
+  const [entries, setEntries] = useState<Record<string, string>>({});
   const [createdId, setCreatedId] = useState("");
   const [buyerSaved, setBuyerSaved] = useState(false);
-  const progress = useRef<{ order?: string; customer?: string; linked?: boolean; terms?: boolean }>({});
+  const [finished, setFinished] = useState<ScheduleSheet | null>(null);
+  const progress = useRef<{ order?: string; customer?: string; linked?: boolean; terms?: boolean; funding?: boolean; receipt?: boolean; schedule?: boolean; sale?: boolean }>({});
   const orderKey = useRef("");
+  const receiptKey = useRef("");
 
   const variant = variants.find(v => v.id === variantId);
   const max = Math.min(100, variant?.quantity ?? 1);
   const quantityOk = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= max;
-  const productTotal = variant ? BigInt(variant.price_uzs) * BigInt(quantityOk ? quantity : 1) : BigInt(0);
+  const productTotal = variant ? BigInt(variant.price_uzs) * BigInt(quantityOk ? quantity : 1) : zero;
   const agreed = total ?? (variant ? productTotal.toString() : "");
+  const paid = received ?? agreed;
   const policy = setup.pricing_policy;
   const locked = !!createdId;
+  const installment = type === "installment";
+  const product = variant ? `${variantLabel(variant)}${quantity > 1 ? ` · ${quantity} dona` : ""}` : "—";
 
   let quote: ReturnType<typeof priceInstallment> | null = null;
-  if (type === "installment" && policy && positive(cost) && validSum(initial))
+  if (installment && policy && positive(cost) && validSum(initial))
     try {
       quote = priceInstallment(BigInt(cost), BigInt(initial), months, policy);
     } catch {}
-  const suggested = type === "installment" && policy && positive(cost) ? minimumInitial(BigInt(cost), policy) : null;
-  const initialBad = type === "installment" && positive(cost) && validSum(initial) && BigInt(initial) >= BigInt(cost);
-  const cashCostBad = type === "cash" && cost !== "" && !positive(cost);
-  const buyerName = buyer?.kind === "existing" ? `${buyer.customer.name}, ${buyer.customer.phone_masked}` : buyer?.kind === "new" ? `${buyer.name.trim()}, ${buyer.phone} (yangi)` : "Biriktirilmagan";
+  let schedule: ReturnType<typeof buildSchedule> = [];
+  if (quote)
+    try {
+      schedule = buildSchedule(BigInt(quote.total), BigInt(quote.initial), months, first);
+    } catch {}
+  const suggested = installment && policy && positive(cost) ? minimumInitial(BigInt(cost), policy) : null;
+  const initialBad = installment && positive(cost) && validSum(initial) && BigInt(initial) >= BigInt(cost);
+  const cashCostBad = !installment && cost !== "" && !positive(cost);
+  const paidBad = !installment && validSum(paid) && validSum(agreed) && BigInt(paid) > BigInt(agreed);
+  const buyerName = buyer?.kind === "existing" ? `${buyer.customer.name}, ${buyer.customer.phone_masked}` : buyer?.kind === "new" ? `${buyer.name.trim()}, ${buyer.phone}` : "";
   const buyerHasPassport = buyer?.kind === "existing" ? buyer.customer.has_passport : buyer?.kind === "new" ? !!buyer.passport : false;
+
+  // Investors cover the cost exactly; none chosen is allowed and leaves them for later.
+  const investors = setup.investors;
+  const principal = positive(cost) ? BigInt(cost) : null;
+  const chosen = Object.entries(entries).filter(([, v]) => positive(v || "0"));
+  const allocated = chosen.reduce((n, [, v]) => n + BigInt(v), zero);
+  const overInvestor = chosen.some(([id, v]) => !investors?.some(i => i.account_id === id && BigInt(v) <= BigInt(i.available_for_order_uzs)));
 
   const setQty = (n: number) => {
     setQuantity(n);
@@ -68,14 +105,33 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
 
   async function checkBuyer() {
     if (buyer?.kind !== "new") return;
-    if (buyer.name.trim().length < 2) return "Xaridorning ismini kiriting.";
-    if (phoneDigits(buyer.phone) < 9) return "Xaridorning telefon raqamini to‘liq kiriting.";
+    if (buyer.name.trim().length < 2) return "Mijozning ismini kiriting.";
+    if (phoneDigits(buyer.phone) < 9) return "Mijozning telefon raqamini to‘liq kiriting.";
     if (buyer.passport && !passportOk(buyer.passport)) return "Pasport yoki ID raqami 6–20 ta harf va raqamdan iborat bo‘ladi.";
     // A number that already has a buyer: pick that record instead of failing at the very end.
     const d = await staffFetch<{ customer: BuyerRecord | null }>("/api/admin/customers", "POST", { action: "find", phone: buyer.phone });
     if (d.customer) {
       setBuyer({ kind: "existing", customer: d.customer });
-      return "Bu raqamli xaridor bazada bor, u tanlandi. Tekshirib, davom eting.";
+      return "Bu raqamli mijoz bazada bor, u tanlandi. Tekshirib, davom eting.";
+    }
+  }
+
+  function checkPayment() {
+    if (installment) {
+      if (!policy) return "Nasiya stavkalari serverda sozlanmagan.";
+      if (!setup.schedule_enabled) return "Nasiya jadvali serverda yoqilmagan.";
+      if (!buyer || !buyerHasPassport) return "Nasiya uchun pasporti kiritilgan mijoz kerak. «Mijoz» qadamiga qayting.";
+      if (!positive(cost)) return "Tan narxini kiriting.";
+      if (initialBad) return "Boshlang‘ich to‘lov tan narxidan kam bo‘lishi kerak.";
+      if (!quote) return "Muddat 1 oydan 60 oygacha bo‘ladi.";
+    } else {
+      if (!positive(agreed)) return "Kelishilgan summani kiriting.";
+      if (cashCostBad) return "Tan narxini to‘g‘ri kiriting yoki bo‘sh qoldiring.";
+      if (!validSum(paid) || paidBad) return "Olingan summa kelishilgan summadan oshmasligi kerak.";
+    }
+    if (chosen.length) {
+      if (principal === null || allocated !== principal) return "Investorlar ulushi tan narxiga teng bo‘lishi kerak yoki investorlarni olib tashlang.";
+      if (overInvestor) return "Investorning bo‘sh kapitali yetmaydi.";
     }
   }
 
@@ -98,7 +154,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
     });
     const endpoint = "/api/admin/orders/" + done.order;
     if (buyer && !done.linked)
-      await step("xaridor", async () => {
+      await step("mijoz", async () => {
         if (buyer.kind === "new" && !done.customer) {
           const d = await staffFetch<{ customer: BuyerRecord }>("/api/admin/customers", "POST", { action: "create", name: buyer.name.trim(), phone: buyer.phone, passport: buyer.passport });
           done.customer = d.customer.id;
@@ -109,22 +165,78 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
       });
     if (!done.terms)
       await step("to‘lov shartlari", async () => {
-        await staffFetch(endpoint + "/payments", "POST", { action: "terms", type, total: type === "cash" ? agreed : "0", cost, months, initial: type === "cash" ? "0" : initial });
+        await staffFetch(endpoint + "/payments", "POST", { action: "terms", type, total: installment ? "0" : agreed, cost, months, initial: installment ? initial : "0" });
         done.terms = true;
       });
+    if (chosen.length && !done.funding)
+      await step("investorlar", async () => {
+        await staffFetch(endpoint + "/funding", "PUT", { allocations: chosen.map(([accountId, amount]) => ({ accountId, amount: BigInt(amount).toString() })) });
+        done.funding = true;
+      });
+    const amount = installment ? initial : paid;
+    if (positive(amount) && !done.receipt)
+      await step("to‘lov", async () => {
+        receiptKey.current ||= crypto.randomUUID();
+        await staffFetch(endpoint + "/payments", "POST", { action: "receipt", amount, method, date: today, key: receiptKey.current });
+        done.receipt = true;
+      });
+    if (installment && !done.schedule)
+      await step("to‘lov jadvali", async () => {
+        await staffFetch(endpoint + "/installments", "POST", { action: "activate", months, firstDate: first });
+        done.schedule = true;
+      });
+    if (!done.sale)
+      await step("sotuv", async () => {
+        const d = await staffFetch<{ order: StaffOrder }>(endpoint);
+        await staffFetch(endpoint + "/sale", "POST", { revision: d.order.revision });
+        done.sale = true;
+      });
     toast.success("Buyurtma yaratildi.");
-    router.push("/staff/orders/" + done.order);
+    if (installment && quote)
+      setFinished({
+        title: product,
+        facts: [
+          ["Mijoz", buyerName],
+          ["Nasiya jami", formatMoney(quote.total)],
+          ["Boshlang‘ich to‘lov", formatMoney(quote.initial)],
+          ["Muddat", `${months} oy`],
+        ],
+        rows: schedule,
+        file: "tolov-jadvali-" + done.order!.slice(0, 8),
+      });
+    else router.push("/staff/orders/" + done.order);
   }
+
+  if (finished && createdId)
+    return (
+      <div className="flex max-w-3xl flex-col gap-5 rounded-xl border bg-card p-5">
+        <div className="flex items-start gap-3">
+          <CheckCircle2Icon className="mt-0.5 size-5 shrink-0 text-success" />
+          <div className="flex flex-col gap-1">
+            <h2 className="font-heading text-base font-semibold">Buyurtma yaratildi</h2>
+            <p className="text-sm text-muted-foreground">Mahsulot ombordan chiqarildi, to‘lov jadvali tuzildi. Jadvalni mijozga berish uchun yuklab oling.</p>
+          </div>
+        </div>
+        <SummaryList rows={finished.facts} />
+        <ScheduleTable rows={finished.rows} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ScheduleExport sheet={finished} />
+          <Link href={"/staff/orders/" + createdId} className={buttonVariants()}>
+            Buyurtma sahifasi
+            <ArrowRightIcon data-icon="inline-end" />
+          </Link>
+        </div>
+      </div>
+    );
 
   const steps: StepDef[] = [
     {
-      id: "what",
-      title: "Mahsulot va xaridor",
-      description: "Nima sotilyapti, nechta va kimga.",
-      validate: async () => {
+      id: "product",
+      title: "Mahsulot",
+      description: "Nima sotilyapti va nechta.",
+      validate: () => {
         if (!variant) return "Mahsulotni tanlang.";
         if (!quantityOk) return `Miqdor 1 dan ${max} gacha bo‘ladi.`;
-        return checkBuyer();
       },
       content: (
         <>
@@ -163,39 +275,30 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
             </TextField>
           </div>
           {variant && quantityOk && <SummaryList rows={[["Narxi", <Money key="p" value={productTotal} />]]} />}
-          <div className="flex flex-col gap-2 border-t pt-4">
-            <h3 className="text-sm font-semibold">
-              Xaridor <span className="font-normal text-muted-foreground">· ixtiyoriy</span>
-            </h3>
-            {setup.customers_enabled ? <BuyerPicker value={buyer} onChange={setBuyer} disabled={buyerSaved} /> : <p className="text-sm text-muted-foreground">Mijozlar moduli o‘chirilgan. Xaridorsiz davom etasiz.</p>}
-          </div>
         </>
       ),
     },
     {
+      id: "buyer",
+      title: "Mijoz",
+      description: "Telefon yoki ism bo‘yicha toping yoki yangisini kiriting. Nasiya uchun pasport kerak.",
+      validate: checkBuyer,
+      content: setup.customers_enabled ? <BuyerPicker value={buyer} onChange={setBuyer} disabled={buyerSaved} /> : <Notice tone="warning">Mijozlar moduli o‘chirilgan. Faqat to‘liq to‘lovli buyurtma mijozsiz yaratiladi.</Notice>,
+    },
+    {
       id: "pay",
       title: "To‘lov",
-      description: "To‘liq to‘lov yoki nasiya. Pul shu yerda qabul qilinmaydi.",
-      validate: () => {
-        if (type === "cash") {
-          if (!positive(agreed)) return "Kelishilgan summani kiriting.";
-          if (cashCostBad) return "Tan narxini to‘g‘ri kiriting yoki bo‘sh qoldiring.";
-          return;
-        }
-        if (!policy) return "Nasiya stavkalari serverda sozlanmagan.";
-        if (!positive(cost)) return "Tan narxini kiriting.";
-        if (initialBad) return "Boshlang‘ich to‘lov tan narxidan kam bo‘lishi kerak.";
-        if (!quote) return "Muddat 1 oydan 60 oygacha bo‘ladi.";
-      },
+      description: installment ? "Hisob-kitob, investorlar va boshlang‘ich to‘lov." : "Kelishilgan summa, investorlar va olingan to‘lov.",
+      validate: checkPayment,
       content: (
         <>
           <Segmented name="type" aria-label="To‘lov turi" className="sm:max-w-xs" value={type} disabled={locked} onValueChange={v => setType(v as "cash" | "installment")} options={[{ value: "cash", label: "To‘liq to‘lov" }, { value: "installment", label: "Nasiya" }]} />
-          {type === "cash" ? (
+          {!installment ? (
             <FormRow>
               <TextField label="Kelishilgan summa" description={variant && total !== null && total !== productTotal.toString() ? <>Narxi <Money value={productTotal} /></> : undefined}>
                 {id => <MoneyInput id={id} name="total" value={agreed} disabled={locked} onChange={setTotal} />}
               </TextField>
-              <TextField label="Tan narxi" description="Ixtiyoriy. Investorlar shu summaga biriktiriladi." error={cashCostBad ? "Tan narxini to‘g‘ri kiriting." : undefined}>
+              <TextField label="Tan narxi" description="Investor biriktirilsa, kerak." error={cashCostBad ? "Tan narxini to‘g‘ri kiriting." : undefined}>
                 {id => <MoneyInput id={id} name="cost" value={cost} disabled={locked} onChange={setCost} />}
               </TextField>
             </FormRow>
@@ -203,6 +306,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
             <Notice tone="warning">Nasiya stavkalari serverda sozlanmagan. Hozircha faqat to‘liq to‘lov.</Notice>
           ) : (
             <>
+              {(!buyer || !buyerHasPassport) && <Notice tone="warning">Nasiya uchun pasporti kiritilgan mijoz kerak. «Mijoz» qadamida tanlang yoki qo‘shing.</Notice>}
               <FormRow cols={3}>
                 <TextField label="Tan narxi">
                   {id => (
@@ -223,51 +327,78 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
                 </TextField>
                 <TextField label="Muddat, oy">{id => <Input id={id} name="months" type="number" inputMode="numeric" min={1} max={60} className="tabular-nums" value={months} disabled={locked} onChange={e => setMonths(Number(e.target.value))} />}</TextField>
               </FormRow>
-              {quote ? (
+              {quote && (
                 <SummaryList
                   rows={[
                     ["Qolgan tan narxi", <Money key="a" value={quote.principal} />],
                     ["Ustama, oyiga " + policy.monthlyMarkupBps / 100 + "%", <Money key="b" value={quote.markup} />],
                     ["Nasiya jami", <Money key="c" value={quote.total} className="font-semibold" />],
+                    ["Oylik to‘lov", schedule.length ? <Money key="m" value={schedule[0].amount_uzs} /> : "—"],
                   ]}
                 />
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Tavsiya etilgan boshlang‘ich to‘lov {policy.minimumInitialBps / 100}%, ustama oyiga {policy.monthlyMarkupBps / 100}%.
-                </p>
               )}
-              {!buyerHasPassport && <Notice tone="warning">Nasiya jadvali uchun xaridor va uning pasporti kerak bo‘ladi. Ularni buyurtma sahifasida ham qo‘shsa bo‘ladi.</Notice>}
             </>
           )}
+
+          {investors && principal !== null && (
+            <div className="flex flex-col gap-3 border-t pt-4">
+              <h3 className="text-sm font-semibold">
+                Investorlar <span className="font-normal text-muted-foreground">· ixtiyoriy, tan narxi <Money value={principal} /></span>
+              </h3>
+              <InvestorAllocator investors={investors} principal={principal} entries={entries} onChange={setEntries} disabled={locked} />
+            </div>
+          )}
+
+          {(!installment || positive(initial)) && (
+            <div className="flex flex-col gap-3 border-t pt-4">
+              <h3 className="text-sm font-semibold">{installment ? "Boshlang‘ich to‘lov" : "Olingan to‘lov"}</h3>
+              {installment ? (
+                <p className="text-sm text-muted-foreground">
+                  Bugun <Money value={initial} /> qabul qilinadi.
+                </p>
+              ) : (
+                <TextField label="Olingan summa" description="Bugun qabul qilingan. To‘liq bo‘lmasa, qoldig‘ini keyin qo‘shasiz." error={paidBad ? "Kelishilgan summadan oshmasligi kerak." : undefined}>
+                  {id => <MoneyInput id={id} name="received" value={paid} disabled={locked} onChange={value => setReceived(value)} />}
+                </TextField>
+              )}
+              <Segmented name="method" aria-label="To‘lov usuli" className="sm:max-w-md" value={method} disabled={locked} onValueChange={setMethod} options={Object.entries(paymentMethods).map(([value, label]) => ({ value, label }))} />
+            </div>
+          )}
+          {!installment && <p className="text-sm text-muted-foreground">«Buyurtmani yaratish» bosilganda to‘lov qayd etiladi va mahsulot ombordan chiqariladi.</p>}
         </>
       ),
     },
-    {
-      id: "check",
-      title: "Tekshirish",
-      description: "Hammasi to‘g‘rimi? Buyurtma faqat shu tugmadan keyin yaratiladi.",
-      content: (
-        <>
-          <SummaryList
-            rows={[
-              ["Mahsulot", variant ? `${variantLabel(variant)}${quantity > 1 ? ` · ${quantity} dona` : ""}` : "—"],
-              ["Xaridor", buyerName],
-              ["To‘lov", type === "cash" ? "To‘liq to‘lov" : `Nasiya, ${months} oy`],
-              ...((type === "cash"
-                ? [["Kelishilgan summa", <Money key="t" value={agreed || "0"} className="font-semibold" />], ...(cost ? [["Tan narxi", <Money key="c" value={cost} />]] : [])]
-                : quote
-                  ? [
-                      ["Tan narxi", <Money key="c" value={cost} />],
-                      ["Boshlang‘ich to‘lov", <Money key="i" value={initial} />],
-                      ["Nasiya jami", <Money key="q" value={quote.total} className="font-semibold" />],
-                    ]
-                  : []) as [string, ReactNode][]),
-            ]}
-          />
-          <p className="text-sm text-muted-foreground">Ombor qoldig‘i band qilinmaydi. To‘lovni qabul qilish, investorlar va sotuvni tasdiqlash buyurtma sahifasida.</p>
-        </>
-      ),
-    },
+    ...(installment
+      ? [
+          {
+            id: "schedule",
+            title: "Jadval",
+            description: "Oylik to‘lovlar jadvali. Yaratilgach, uni Rasm yoki PDF qilib yuklab olasiz.",
+            validate: () => {
+              if (first <= today) return "Birinchi oylik to‘lov bugundan keyin bo‘lishi kerak.";
+              if (!schedule.length) return "Birinchi to‘lov sanasini tekshiring.";
+            },
+            content: (
+              <>
+                <TextField label="Birinchi oylik to‘lov sanasi" className="sm:max-w-xs">
+                  {id => <Input id={id} name="first" type="date" min={today} value={first} disabled={locked} onChange={e => setFirst(e.target.value)} />}
+                </TextField>
+                <SummaryList
+                  rows={[
+                    ["Mahsulot", product],
+                    ["Mijoz", buyerName || "—"],
+                    ["Nasiya jami", <Money key="t" value={quote?.total ?? "0"} className="font-semibold" />],
+                    ["Boshlang‘ich to‘lov", <Money key="i" value={initial} />],
+                    ...((chosen.length ? [["Investorlar", `${chosen.length} ta`]] : []) as [string, ReactNode][]),
+                  ]}
+                />
+                <ScheduleTable rows={schedule} />
+                <p className="text-sm text-muted-foreground">«Buyurtmani yaratish» bosilganda to‘lov qayd etiladi, jadval tuziladi va mahsulot ombordan chiqariladi.</p>
+              </>
+            ),
+          } satisfies StepDef,
+        ]
+      : []),
   ];
 
   return (
@@ -285,6 +416,42 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
         ) : undefined
       }
     />
+  );
+}
+
+function ScheduleTable({ rows }: { rows: { sequence_no: number; due_date: string; amount_uzs: string }[] }) {
+  if (!rows.length) return null;
+  const sum = rows.reduce((n, r) => n + BigInt(r.amount_uzs), zero);
+  return (
+    <TableFrame>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-16">Oy</TableHead>
+            <TableHead>Sana</TableHead>
+            <TableHead className="text-right">Summa</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(r => (
+            <TableRow key={r.sequence_no}>
+              <TableCell className="tabular-nums">{r.sequence_no}</TableCell>
+              <TableCell>{formatDay(r.due_date)}</TableCell>
+              <TableCell className="text-right">
+                <Money value={r.amount_uzs} />
+              </TableCell>
+            </TableRow>
+          ))}
+          <TableRow>
+            <TableCell className="font-medium">Jami</TableCell>
+            <TableCell />
+            <TableCell className="text-right font-medium">
+              <Money value={sum} />
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </TableFrame>
   );
 }
 
@@ -308,10 +475,13 @@ export default function StaffNew() {
         <PageHeader title="Yangi buyurtma" />
       </div>
       {error ? (
-        <ErrorState message={error} onRetry={() => {
+        <ErrorState
+          message={error}
+          onRetry={() => {
             setError("");
             setAttempt(a => a + 1);
-          }} />
+          }}
+        />
       ) : !data ? (
         <LoadingBlock rows={4} label="Yuklanmoqda" />
       ) : !data.variants.length ? (

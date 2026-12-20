@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EllipsisIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ActionDialog, BackLink, ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Figure, Figures, Notice, StatusBadge, TableFrame, errorText, formatDay, formatStamp, isAdminRole, useStaffRole } from "@/components/admin/kit";
-import { Block, HistoryBlock, InvestorsBlock, PaymentsBlock, ProgressLine } from "@/components/admin/order-blocks";
+import { Block, HistoryBlock, InvestorsBlock, PaymentsBlock } from "@/components/admin/order-blocks";
 import { OrderCapitalReturns } from "@/components/admin/order-capital-returns";
 import { CustomerRatingCard } from "@/components/admin/customer-rating";
 import { OrderCustomer, customersOffText } from "@/components/admin/order-customer";
@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { deliveryLabels, sourceLabels, staffFetch, type StaffItem, type StaffOrder } from "@/lib/staff-client";
+import { sourceLabels, staffFetch, type StaffItem, type StaffOrder } from "@/lib/staff-client";
 import { orderState } from "@/components/admin/order-status";
 import { toneFor } from "@/lib/ui/status-tone";
 
@@ -112,7 +112,6 @@ export default function StaffOrderDetails() {
   const o = detail.order;
   const cancelled = o.request_status === "cancelled";
   const sold = o.sale_status === "sold";
-  const delivered = o.fulfillment_status === "delivered";
   const refreshQuiet = () => void refresh();
   const close = () => setSheet(null);
   const done = () => {
@@ -120,7 +119,6 @@ export default function StaffOrderDetails() {
     refreshQuiet();
   };
   const setStatus = (status: string, message: string) => void mutate("PATCH", endpoint, { status }, message);
-  const setDelivery = (fulfillment: string) => void mutate("PUT", endpoint, { fulfillment }, "Yetkazib berish holati saqlandi.");
 
   // Where the order stands, read from the same data the blocks show.
   const terms = p.payments?.terms ?? null;
@@ -153,7 +151,6 @@ export default function StaffOrderDetails() {
   // The next thing to do, chosen from the order's state. Everything else stays reachable in its block.
   type Step = { label: string; done: boolean; action?: { label: string; run: () => void }; skip?: boolean };
   const steps: Step[] = [
-    { label: "Qabul", done: o.request_status === "in_progress" || sold, action: { label: "Qabul qilish", run: () => setStatus("in_progress", "Buyurtma qabul qilindi.") } },
     { label: "Xaridor", done: !!linked, skip: !p.customer || !p.customer.enabled, action: { label: "Xaridorni biriktirish", run: () => setSheet({ kind: "customer" }) } },
     { label: "Shartlar", done: !!terms, action: { label: "To‘lov shartlari", run: () => setSheet({ kind: "terms" }) } },
     { label: installment ? "Boshlang‘ich to‘lov" : "To‘lov", done: firstPaid, skip: noInitial, action: { label: "To‘lov qo‘shish", run: () => setSheet({ kind: "receipt" }) } },
@@ -161,11 +158,9 @@ export default function StaffOrderDetails() {
     { label: "Investorlar", done: fundingDone, skip: principal === null || !p.funding?.enabled, action: admin && !sold ? { label: "Investorlarni biriktirish", run: () => setSheet({ kind: "funding" }) } : undefined },
     { label: "Sotuv", done: sold, action: { label: "Sotuvni tasdiqlash", run: () => setConfirmSale(true) } },
     { label: "Jadval", done: !!contract, skip: !installment, action: { label: "Nasiya jadvalini yaratish", run: () => setSheet({ kind: "schedule" }) } },
-    { label: "Yetkazish", done: delivered, action: sold ? { label: "Yetkazildi deb belgilash", run: () => setDelivery("delivered") } : undefined },
     { label: "Oylik to‘lovlar", done: contract?.status === "settled", skip: !installment, action: nextMonth ? { label: "To‘lov qo‘shish", run: () => setSheet({ kind: "month", id: nextMonth.id }) } : undefined },
   ].filter(s => !s.skip);
   const next = cancelled ? undefined : (canPostReturns ? { label: "Qaytim", done: false, action: { label: correctionPending && !unposted ? "Qaytim taqsimotini tuzatish" : "Kapital qaytimini tasdiqlash", run: () => setSheet({ kind: "returns" }) } } : undefined) ?? steps.find(s => !s.done && s.action);
-  const currentLabel = steps.find(s => !s.done)?.label;
 
   return (
     <>
@@ -200,7 +195,6 @@ export default function StaffOrderDetails() {
               ) : (
                 <span className="text-muted-foreground">Xaridor biriktirilmagan</span>
               )}
-              {sold && (deliveryLabels[o.fulfillment_status] ?? o.fulfillment_status) !== status.label && <span className="text-muted-foreground"> · {deliveryLabels[o.fulfillment_status] ?? o.fulfillment_status}</span>}
             </p>
           </div>
           <DropdownMenu>
@@ -212,11 +206,6 @@ export default function StaffOrderDetails() {
                 <DropdownMenuItem disabled={busy} onClick={refreshQuiet}>
                   Yangilash
                 </DropdownMenuItem>
-                {sold && !delivered && o.fulfillment_status !== "in_transit" && (
-                  <DropdownMenuItem disabled={busy} onClick={() => setDelivery("in_transit")}>
-                    Yo‘lda deb belgilash
-                  </DropdownMenuItem>
-                )}
                 {!sold && o.request_status === "in_progress" && (
                   <DropdownMenuItem disabled={busy} onClick={() => setStatus("new", "Buyurtma «Yangi» holatiga qaytarildi.")}>
                     «Yangi» holatiga qaytarish
@@ -253,22 +242,20 @@ export default function StaffOrderDetails() {
         <Notice tone="danger" title="Buyurtma bekor qilingan">
           Qayta ochish uchun yuqoridagi «Boshqa amallar» menyusidan foydalaning.
         </Notice>
-      ) : p.ready ? (
-        // The one next thing to do, with where the order stands. Everything else stays in its block below.
-        <section aria-label="Keyingi qadam" className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-          <div className="flex min-w-0 flex-col gap-2">
-            <p className="text-sm font-medium">{next?.action ? "Keyingi qadam" : steps.every(s => s.done) ? "Barcha qadamlar bajarildi" : "Davom etish uchun kutilmoqda"}</p>
-            <ProgressLine steps={steps.map(s => ({ label: s.label, done: s.done, current: s.label === currentLabel }))} />
-          </div>
-          {next?.action && (
-            <Button type="button" size="lg" className="shrink-0 max-sm:w-full" disabled={busy} onClick={next.action.run}>
-              {next.action.label}
-            </Button>
-          )}
+      ) : !p.ready ? (
+        <Skeleton className="h-16 w-full rounded-xl" />
+      ) : next?.action ? (
+        // Only the one thing left to do, if any. Everything else stays in its block below.
+        <section aria-label="Keyingi amal" className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <p className="text-sm">
+            <span className="text-muted-foreground">Keyingi: </span>
+            <span className="font-medium">{next.label}</span>
+          </p>
+          <Button type="button" className="shrink-0 max-sm:w-full" disabled={busy} onClick={next.action.run}>
+            {next.action.label}
+          </Button>
         </section>
-      ) : (
-        <Skeleton className="h-[4.5rem] w-full rounded-xl" />
-      )}
+      ) : null}
       <InlineError message={error} />
 
       {p.website && <OrderWebsite request={p.website} />}

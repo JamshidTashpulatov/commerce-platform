@@ -207,7 +207,8 @@ export function AppShell({ role, children }: { role: StaffRole; children: ReactN
     <RoleProvider role={role}>
       <TooltipProvider>
         <SidebarProvider data-ui="shadcn" data-ui-size="m">
-          <Sidebar collapsible="icon">
+          {/* Dark rail: the dark tokens apply to everything inside it, menus and badges included. */}
+          <Sidebar collapsible="icon" className="dark text-sidebar-foreground">
             <SidebarHeader>
               <SidebarMenu>
                 <SidebarMenuItem>
