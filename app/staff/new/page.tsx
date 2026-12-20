@@ -50,8 +50,9 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
   // The agreed sum follows the price, and the cash received follows the agreed sum, until someone types their own.
   const [total, setTotal] = useState<string | null>(null);
   const [received, setReceived] = useState<string | null>(null);
-  const [cost, setCost] = useState("");
-  const [initial, setInitial] = useState("0");
+  // In an installment the cost starts as the agreed price, and the initial payment as the policy minimum, until someone types their own.
+  const [costInput, setCost] = useState<string | null>(null);
+  const [initialInput, setInitial] = useState<string | null>(null);
   const [months, setMonths] = useState(6);
   const [first, setFirst] = useState(() => nextMonth(today));
   const [method, setMethod] = useState("cash");
@@ -72,6 +73,8 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
   const policy = setup.pricing_policy;
   const locked = !!createdId;
   const installment = type === "installment";
+  const cost = costInput ?? (installment ? agreed : "");
+  const initial = initialInput ?? (installment && policy && positive(cost) ? minimumInitial(BigInt(cost), policy).toString() : "0");
   const product = variant ? `${variantLabel(variant)}${quantity > 1 ? ` · ${quantity} dona` : ""}` : "—";
 
   let quote: ReturnType<typeof priceInstallment> | null = null;
@@ -318,7 +321,21 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
             <>
               {(!buyer || !buyerHasPassport) && <Notice tone="warning">Nasiya uchun pasporti kiritilgan mijoz kerak. «Mijoz» qadamida tanlang yoki qo‘shing.</Notice>}
               <FormRow cols={3}>
-                <TextField label="Tan narxi">
+                <TextField
+                  label="Tan narxi"
+                  description={
+                    costInput !== null && costInput !== agreed && positive(agreed) ? (
+                      <>
+                        Mahsulot narxi <Money value={agreed} />.{" "}
+                        <button type="button" className="underline underline-offset-2 hover:text-foreground" disabled={locked} onClick={() => { setCost(null); setInitial(null); }}>
+                          Qaytarish
+                        </button>
+                      </>
+                    ) : (
+                      "Mahsulot narxidan olindi."
+                    )
+                  }
+                >
                   {id => (
                     <MoneyInput
                       id={id}
@@ -327,7 +344,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
                       disabled={locked}
                       onChange={value => {
                         setCost(value);
-                        if (positive(value)) setInitial(minimumInitial(BigInt(value), policy).toString());
+                        setInitial(null);
                       }}
                     />
                   )}
