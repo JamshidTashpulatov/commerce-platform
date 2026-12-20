@@ -28,10 +28,6 @@ export function StoreFooter({categories}:{categories:string[]}){
             <li><a className={link} href={TELEGRAM_URL} target="_blank" rel="noopener noreferrer">Telegram bot</a></li>
           </ul>
         </div>
-        <div>
-          <h3 className="mb-2 font-semibold text-black/90">Hamkorlar uchun</h3>
-          <ul><li><Link className={link} href="/login">Xodimlar va investorlar kirishi</Link></li></ul>
-        </div>
       </nav>
       <Separator className="bg-sf-line"/>
       <div className="flex flex-wrap justify-between gap-2 pt-4">

@@ -5,11 +5,12 @@ import {validGroups,validSelection,canonicalGroups,type OptionGroup,type OptionS
 import {planOptionChange,planProblemText,selectionKey,type OptionPlan,type PlanProblem} from "../catalog-option-plan";
 import {approvedImageUrl,localMediaId} from "./catalog-media";
 import {isUuid} from "./http";
+import {validBody,validSpecs,tidyBody,tidySpecs,type Block,type SpecSection} from "../product-content";
 
 // One save for the whole product page: details, pictures, attributes, every variant's price, stock,
 // picture and on/off, and new variants. Everything is validated here and applied in one transaction.
 type VariantInput={id?:string;key?:string;revision?:number;sku?:string;price:string;active:boolean;imageUrl:string|null;quantity:number;expectedQuantity?:number;optionValues?:OptionSelection;color?:string;storage?:string};
-export type SaveInput={id?:string;key?:string;revision?:number;name:string;category:string;model:string|null;description:string;media:string[];published:boolean;optionGroups:OptionGroup[];optionPlan:OptionPlan;variants:VariantInput[]};
+export type SaveInput={id?:string;key?:string;revision?:number;name:string;category:string;model:string|null;description:string;position?:number|null;body?:Block[];specs?:SpecSection[];media:string[];published:boolean;optionGroups:OptionGroup[];optionPlan:OptionPlan;variants:VariantInput[]};
 export type SaveResult={ok:true;id:string;created:boolean;repeated?:boolean}|{ok:false;status:number;error:string;problems?:PlanProblem[]};
 
 const text=(v:unknown,min:number,max:number):v is string=>typeof v==="string"&&v.trim().length>=min&&v.trim().length<=max;
@@ -24,6 +25,10 @@ export function parseSave(b:Record<string,unknown>):SaveInput|null{
  const create=b.id===undefined;
  if(create?!isUuid(b.key):!isUuid(b.id)||!whole(b.revision,2147483646))return null;
  if(!text(b.name,1,120)||!text(b.category,1,80)||!(b.model===null||b.model===undefined||text(b.model,0,80))||!text(b.description,0,3000)||typeof b.published!=="boolean")return null;
+ // Older clients send neither; the stored values are then kept (see applySave).
+ if(b.position!==undefined&&b.position!==null&&!(Number.isInteger(b.position)&&(b.position as number)>=1&&(b.position as number)<=9999))return null;
+ if(b.body!==undefined&&!validBody(b.body))return null;
+ if(b.specs!==undefined&&!validSpecs(b.specs))return null;
  if(!Array.isArray(b.media)||b.media.length>12||!b.media.every(m=>typeof m==="string"&&approvedImageUrl(m))||new Set(b.media).size!==b.media.length)return null;
  if(!validGroups(b.optionGroups,approvedImageUrl))return null;
  const plan=b.optionPlan===undefined?{}:b.optionPlan;
@@ -43,7 +48,7 @@ export function parseSave(b:Record<string,unknown>):SaveInput|null{
  }
  if(new Set(variants.map(v=>v.id??v.key)).size!==variants.length)return null;
  return {id:create?undefined:String(b.id),key:create?String(b.key):undefined,revision:create?undefined:Number(b.revision),name:b.name.trim(),category:b.category.trim(),
-  model:typeof b.model==="string"&&b.model.trim()?b.model.trim():null,description:b.description.trim(),media:b.media as string[],published:b.published,
+  model:typeof b.model==="string"&&b.model.trim()?b.model.trim():null,description:b.description.trim(),position:b.position as number|null|undefined,body:b.body===undefined?undefined:tidyBody(b.body),specs:b.specs===undefined?undefined:tidySpecs(b.specs),media:b.media as string[],published:b.published,
   optionGroups:b.optionGroups,optionPlan:{renames:renames as OptionPlan["renames"],assign:assign as OptionPlan["assign"]},variants};
 }
 
@@ -60,8 +65,8 @@ export async function saveProduct(c:PoolClient,store:string,actor:string,input:S
  const cover=input.media[0]??null;
  let id:string;let created=false;
  if(input.id===undefined){
-  const r=await c.query("INSERT INTO products(store_id,name,category,description,image_url,media,published,request_key,option_groups,model) VALUES($1,$2,$3,$4,$5,$6::jsonb,false,$7,$8::jsonb,$9) ON CONFLICT(store_id,request_key) DO NOTHING RETURNING id",
-   [store,input.name,input.category,input.description,cover,JSON.stringify(input.media),input.key,JSON.stringify(groups),input.model]);
+  const r=await c.query("INSERT INTO products(store_id,name,category,description,image_url,media,published,request_key,option_groups,model,body,specs,position) VALUES($1,$2,$3,$4,$5,$6::jsonb,false,$7,$8::jsonb,$9,$10::jsonb,$11::jsonb,$12) ON CONFLICT(store_id,request_key) DO NOTHING RETURNING id",
+   [store,input.name,input.category,input.description,cover,JSON.stringify(input.media),input.key,JSON.stringify(groups),input.model,JSON.stringify(input.body??[]),JSON.stringify(input.specs??[]),input.position??null]);
   if(!r.rowCount){
    // The same request again: the product was created the first time, nothing is applied twice.
    const d=(await c.query("SELECT id,name,option_groups FROM products WHERE store_id=$1 AND request_key=$2",[store,input.key])).rows[0];
@@ -136,8 +141,8 @@ export async function saveProduct(c:PoolClient,store:string,actor:string,input:S
   await stock(r.rows[0].id,0,v.quantity);
  }
  if(input.published){const live=await c.query("SELECT 1 FROM variants WHERE store_id=$1 AND product_id=$2 AND active=true LIMIT 1",[store,id]);if(!live.rowCount)return fail("E’lon qilish uchun kamida bitta faol variant kerak. Variantni yoqing yoki holatni «Qoralama» qiling.");}
- await c.query("UPDATE products SET name=$3,category=$4,description=$5,image_url=$6,media=$7::jsonb,published=$8,option_groups=$9::jsonb,model=$10,revision=revision+1 WHERE store_id=$1 AND id=$2",
-  [store,id,input.name,input.category,input.description,cover,JSON.stringify(input.media),input.published,JSON.stringify(groups),input.model]);
+ await c.query("UPDATE products SET name=$3,category=$4,description=$5,image_url=$6,media=$7::jsonb,published=$8,option_groups=$9::jsonb,model=$10,body=COALESCE($11::jsonb,body),specs=COALESCE($12::jsonb,specs),position=CASE WHEN $13::boolean THEN $14::int ELSE position END,revision=revision+1 WHERE store_id=$1 AND id=$2",
+  [store,id,input.name,input.category,input.description,cover,JSON.stringify(input.media),input.published,JSON.stringify(groups),input.model,input.body===undefined?null:JSON.stringify(input.body),input.specs===undefined?null:JSON.stringify(input.specs),input.position!==undefined,input.position??null]);
  await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,$3,'product',$4)",[store,actor,created?"catalog_createProduct":"catalog_saveProduct",id]);
  return {ok:true,id,created};
 }

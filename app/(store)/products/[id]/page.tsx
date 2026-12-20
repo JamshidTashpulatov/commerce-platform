@@ -6,6 +6,8 @@ import {BuyPanel} from "../../../../components/store/buy-panel";
 import {ViewBeacon} from "../../../../components/store/view-beacon";
 import {CompareToggle} from "../../../../components/store/compare-toggle";
 import {pill,wrap} from "../../../../components/store/bits";
+import {ProductBody,ProductSpecs} from "../../../../components/store/product-details";
+import {bodyText} from "../../../../lib/product-content";
 import {getProduct} from "../../../../lib/server/storefront";
 import {pageMeta,snippet} from "../../../../lib/server/seo";
 import {checkoutEnabled} from "../../../../lib/server/checkout";
@@ -22,7 +24,7 @@ export async function generateMetadata({params}:{params:Promise<{id:string}>}):P
   if(!product)return {title:"Mahsulot topilmadi",robots:{index:false,follow:true}};
   const oneprice=new Set(product.skus.map(s=>s.price)).size===1;
   const price=oneprice?formatMoney(product.fromPrice):formatFrom(product.fromPrice);
-  const body=splitDescription(product.description).body;
+  const body=splitDescription(product.description).body||bodyText(product.body);
   return pageMeta({title:product.name,path:"/products/"+product.id,og:{product:product.id},
     description:snippet(`${product.name}, ${price}. ${body||product.category+" turkumidan."}`)});
 }
@@ -37,12 +39,13 @@ export default async function ProductPage({params}:{params:Promise<{id:string}>}
   </section>;
   const oneprice=new Set(product.skus.map(s=>s.price)).size===1;
   const about=splitDescription(product.description);
+  const longText=bodyText(product.body);
   // The option pickers already list the configurations; repeat them only when there are none.
   const config=product.groups.length?[]:about.config;
   const url=siteOrigin()+"/products/"+product.id;
   const prices=product.skus.map(s=>Number(s.price)).filter(Number.isFinite);
   const jsonLd={"@context":"https://schema.org","@type":"Product",name:product.name,category:product.category,url,
-    ...(about.body?{description:about.body.slice(0,500)}:{}),
+    ...(about.body||longText?{description:(about.body||longText).slice(0,500)}:{}),
     ...(product.image?{image:new URL(product.image,siteOrigin()).toString()}:{}),
     offers:{"@type":"AggregateOffer",priceCurrency:CURRENCY.code,lowPrice:Math.min(...prices),highPrice:Math.max(...prices),offerCount:product.skus.length,
       availability:product.inStock?"https://schema.org/InStock":"https://schema.org/OutOfStock",url}};
@@ -58,14 +61,19 @@ export default async function ProductPage({params}:{params:Promise<{id:string}>}
     </header>
     <ViewBeacon productId={product.id}/>
     <BuyPanel product={product} checkout={{enabled:checkoutEnabled(),telegram:await telegramLoginState("/products/"+product.id)}}/>
-    {(about.body||config.length>0)&&<section className="mt-20 max-w-[692px] border-t border-sf-line pt-12" aria-labelledby="about-title">
+    {(about.body||product.body.length>0||config.length>0)&&<section className="mt-20 max-w-[692px] border-t border-sf-line pt-12" aria-labelledby="about-title">
       <h2 id="about-title" className="mb-4 text-2xl leading-[1.17] font-semibold">Mahsulot haqida.</h2>
-      {about.body&&<p className="text-[17px] leading-[1.6] whitespace-pre-line text-sf-ink-2">{about.body}</p>}
+      {/* The formatted description when there is one; the short summary otherwise. */}
+      {product.body.length>0?<ProductBody body={product.body}/>:about.body&&<p className="text-[17px] leading-[1.6] whitespace-pre-line text-sf-ink-2">{about.body}</p>}
       {config.length>0&&<dl className="mt-6 divide-y divide-sf-line/70 border-y border-sf-line/70">
         {config.map(c=><div key={c.name} className="grid gap-1 py-3.5 tablet:grid-cols-[180px_1fr] tablet:gap-6">
           <dt className="text-sm font-semibold">{c.name}</dt><dd className="text-sm text-sf-ink-2">{c.values}</dd>
         </div>)}
       </dl>}
+    </section>}
+    {product.specs.length>0&&<section className="mt-16 border-t border-sf-line pt-12" aria-labelledby="specs-title">
+      <h2 id="specs-title" className="mb-8 text-2xl leading-[1.17] font-semibold">Xarakteristikalar.</h2>
+      <ProductSpecs specs={product.specs}/>
     </section>}
   </div>;
 }
