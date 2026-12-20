@@ -15,6 +15,8 @@ import { loadContract } from "@/components/admin/contract";
 import { Stepper, type StepDef } from "@/components/admin/stepper";
 import { paymentMethods } from "@/components/admin/order-payments";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { buildSchedule } from "@/lib/installment-schedule";
@@ -58,6 +60,8 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
   const [first, setFirst] = useState(() => nextMonth(today));
   const [method, setMethod] = useState("cash");
   const [entries, setEntries] = useState<Record<string, string>>({});
+  // "Qarzga": an instalment sold without investors; its payments wait on the Qarzlar page.
+  const [debtChoice, setDebtChoice] = useState(false);
   const [createdId, setCreatedId] = useState("");
   const [buyerSaved, setBuyerSaved] = useState(false);
   const [finished, setFinished] = useState<{ facts: [string, string][]; rows: { sequence_no: number; due_date: string; amount_uzs: string }[] } | null>(null);
@@ -98,7 +102,8 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
   // Investors cover the cost exactly; none chosen is allowed and leaves them for later.
   const investors = setup.investors;
   const principal = positive(cost) ? BigInt(cost) : null;
-  const chosen = Object.entries(entries).filter(([, v]) => positive(v || "0"));
+  const debt = installment && !!investors && debtChoice;
+  const chosen = debt ? [] : Object.entries(entries).filter(([, v]) => positive(v || "0"));
   const allocated = chosen.reduce((n, [, v]) => n + BigInt(v), zero);
   const overInvestor = chosen.some(([id, v]) => !investors?.some(i => i.account_id === id && BigInt(v) <= BigInt(i.available_for_order_uzs)));
 
@@ -173,6 +178,11 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
       await step("to‘lov shartlari", async () => {
         await staffFetch(endpoint + "/payments", "POST", { action: "terms", type, total: installment ? "0" : agreed, cost, months, initial: installment ? initial : "0" });
         done.terms = true;
+      });
+    if (debt && !done.funding)
+      await step("«Qarzga» belgisi", async () => {
+        await staffFetch(endpoint + "/funding", "PATCH", { debt: true });
+        done.funding = true;
       });
     if (chosen.length && !done.funding)
       await step("investorlar", async () => {
@@ -371,7 +381,16 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
               <h3 className="text-sm font-semibold">
                 Investorlar
               </h3>
-              <InvestorAllocator investors={investors} principal={principal} entries={entries} onChange={setEntries} disabled={locked} />
+              {installment && (
+                <Field orientation="horizontal">
+                  <Checkbox id="new-order-debt" checked={debtChoice} disabled={locked} onCheckedChange={v => setDebtChoice(v === true)} />
+                  <FieldContent>
+                    <FieldLabel htmlFor="new-order-debt">Qarzga</FieldLabel>
+                    <FieldDescription>Investorlar hozir belgilanmaydi. Buyurtma «Qarzlar» sahifasiga tushadi; investorlarda pul paydo bo‘lgach, o‘sha yerda ularga taqsimlanadi.</FieldDescription>
+                  </FieldContent>
+                </Field>
+              )}
+              {!debt && <InvestorAllocator investors={investors} principal={principal} entries={entries} onChange={setEntries} disabled={locked} />}
             </div>
           )}
 
