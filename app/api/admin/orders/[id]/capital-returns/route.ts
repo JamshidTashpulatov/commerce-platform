@@ -4,6 +4,7 @@ import {database,configuredStoreId} from "../../../../../../lib/server/db";
 import {requireStoreRole} from "../../../../../../lib/server/auth";
 import {isUuid,sameOrigin,smallJson,privateHeaders} from "../../../../../../lib/server/http";
 import {initialReturnShares,initialReturnIsProportional} from "../../../../../../lib/initial-return";
+import {readState,fullyFunded,posted,returnedTo,sharesFor,type State,type Receipt} from "../../../../../../lib/server/initial-returns";
 import {allocateProportionally} from "../../../../../../lib/profit-split";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -11,41 +12,6 @@ type Ctx={params:Promise<{id:string}>};
 type Entry={accountId:string;amount:string};
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
 const zero=BigInt(0);
-
-type Funding={id:string;name:string;invested:bigint;outstanding:bigint};
-type Receipt={id:string;amount:bigint;received_on:string;rows:Map<string,bigint>;created_at:Date|null};
-type State={sold:boolean;cancelled:boolean;installment:boolean;cost:bigint|null;funding:Funding[];receipts:Receipt[];monthly:number};
-
-// Everything the return rules look at, read in one place so GET and POST decide the same way.
-async function readState(c:PoolClient,store:string,id:string,lock:boolean):Promise<State|null>{
- const o=await c.query("SELECT sale_status,request_status FROM orders WHERE store_id=$1 AND id=$2"+(lock?" FOR UPDATE":""),[store,id]);
- if(!o.rowCount)return null;
- const t=await c.query("SELECT cost_uzs,payment_type FROM order_payment_terms WHERE store_id=$1 AND order_id=$2",[store,id]);
- const funding=await c.query("SELECT a.investor_account_id AS id,COALESCE(p.display_name,'Investor '||left(a.investor_account_id::text,8)) AS name,a.amount_uzs,a.outstanding_uzs FROM investor_funding_balances a LEFT JOIN investor_profiles p ON p.store_id=a.store_id AND p.account_id=a.investor_account_id WHERE a.store_id=$1 AND a.order_id=$2 ORDER BY a.investor_account_id",[store,id]);
- const receipts=await c.query("SELECT r.id,r.amount_uzs,r.received_on::text FROM order_manual_receipts r LEFT JOIN order_receipt_reversals v ON v.store_id=r.store_id AND v.receipt_id=r.id WHERE r.store_id=$1 AND r.order_id=$2 AND r.kind='initial' AND v.receipt_id IS NULL ORDER BY r.created_at,r.id",[store,id]);
- const returns=await c.query("SELECT receipt_id,investor_account_id,amount_uzs,created_at FROM investor_initial_returns WHERE store_id=$1 AND order_id=$2",[store,id]);
- const monthly=await c.query("SELECT count(*)::int AS n FROM active_monthly_allocations WHERE store_id=$1 AND order_id=$2",[store,id]);
- return {
-  sold:o.rows[0].sale_status==="sold",cancelled:o.rows[0].request_status==="cancelled",
-  installment:t.rows[0]?.payment_type==="installment",cost:t.rows[0]?.cost_uzs?BigInt(t.rows[0].cost_uzs):null,
-  funding:funding.rows.map(r=>({id:r.id,name:r.name,invested:BigInt(r.amount_uzs),outstanding:BigInt(r.outstanding_uzs)})),
-  receipts:receipts.rows.map(r=>{
-   const own=returns.rows.filter(x=>x.receipt_id===r.id);
-   return {id:r.id,amount:BigInt(r.amount_uzs),received_on:r.received_on,rows:new Map(own.map(x=>[x.investor_account_id as string,BigInt(x.amount_uzs)])),
-    created_at:own.length?own.reduce((d:Date,x)=>x.created_at<d?x.created_at:d,own[0].created_at):null};
-  }),
-  monthly:monthly.rows[0].n,
- };
-}
-const fullyFunded=(s:State)=>s.cost!==null&&s.funding.reduce((n,f)=>n+f.invested,zero)===s.cost;
-const posted=(s:State)=>s.receipts.filter(r=>r.rows.size>0);
-const returnedTo=(s:State,investor:string)=>posted(s).reduce((n,r)=>n+(r.rows.get(investor)??zero),zero);
-
-// What the system would post for one not yet posted receipt: proportional to funding, on top of earlier returns.
-function sharesFor(s:State,receipt:Receipt){
- const before=posted(s).reduce((n,r)=>n+r.amount,zero);
- return initialReturnShares(before+receipt.amount,s.funding.map(f=>({id:f.id,invested:f.invested,returned:returnedTo(s,f.id)})));
-}
 
 const preview=(s:State,r:Receipt)=>{try{return sharesFor(s,r).map(x=>({account_id:x.id,amount_uzs:x.share.toString()}));}catch{return null;}};
 

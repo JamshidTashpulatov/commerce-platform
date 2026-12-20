@@ -3,6 +3,7 @@ import {database,configuredStoreId} from "../../../../../../lib/server/db";
 import {requireStoreRole} from "../../../../../../lib/server/auth";
 import {isUuid,sameOrigin,smallJson,privateHeaders} from "../../../../../../lib/server/http";
 import {syncOrderProfit} from "../../../../../../lib/server/profit-posting";
+import {autoPostInitialReturns} from "../../../../../../lib/server/initial-returns";
 export const runtime="nodejs";
 const response=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}){
@@ -30,7 +31,9 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
    await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'sale_confirmed','order',$3)",[storeId,member.account_id,id]);
    // Cash already received for this order is posted now: principal back to the investors, profit distributed.
    await syncOrderProfit(c,storeId,id);
-   await c.query("COMMIT");return response({order:changed.rows[0]});
+   await c.query("COMMIT");
+   await autoPostInitialReturns(storeId,id,member.account_id);
+   return response({order:changed.rows[0]});
   }catch{await c.query("ROLLBACK");return response({error:"Sotuvni saqlash imkoni bo‘lmadi"},503);}finally{c.release();}
  }catch{return response({error:"Xizmat vaqtincha ishlamayapti"},503);}
 }

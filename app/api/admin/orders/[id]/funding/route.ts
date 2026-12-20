@@ -3,6 +3,7 @@ import {database,configuredStoreId} from "../../../../../../lib/server/db";
 import {requireStoreRole} from "../../../../../../lib/server/auth";
 import {isUuid,sameOrigin,smallJson,privateHeaders} from "../../../../../../lib/server/http";
 import {syncOrderProfit} from "../../../../../../lib/server/profit-posting";
+import {autoPostInitialReturns} from "../../../../../../lib/server/initial-returns";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
@@ -78,7 +79,9 @@ export async function PUT(request:Request,{params}:Ctx){
  for(const a of allocations)await c.query("INSERT INTO order_funding_allocations(store_id,order_id,investor_account_id,amount_uzs) VALUES($1,$2,$3,$4)",[store,id,a.accountId,a.amount]);
  await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'funding_allocations_saved','order',$3)",[store,member.account_id,id]);
  await syncOrderProfit(c,store,id);
- await c.query("COMMIT");return reply({ok:true});
+ await c.query("COMMIT");
+ await autoPostInitialReturns(store,id,member.account_id);
+ return reply({ok:true});
  }catch{await c.query("ROLLBACK");return reply({error:"Saqlash imkoni bo‘lmadi"},503);}finally{c.release();}
  }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}
 }

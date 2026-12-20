@@ -52,7 +52,7 @@ test("a monthly payment above the month's balance is spread over the following m
     const revision=(await call(path,"GET",undefined,seller)).data.order.revision;
     assert.equal((await call(path+"/sale","POST",{revision},seller)).status,200);
     const initialReceipt=(await call(path+"/capital-returns","GET",undefined,admin)).data.receipts[0];
-    assert.equal((await call(path+"/capital-returns","POST",{receiptId:initialReceipt.id,entries:[{accountId:a.id,amount:"300"},{accountId:b.id,amount:"200"}]},admin)).status,201);
+    assert.equal((await call(path+"/capital-returns","POST",{receiptId:initialReceipt.id,entries:[{accountId:a.id,amount:"300"},{accountId:b.id,amount:"200"}]},admin)).status,200);
 
     const view=async()=>(await call(schedulePath,"GET",undefined,seller)).data;
     const rows=(await view()).schedule;

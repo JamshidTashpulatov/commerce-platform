@@ -10,7 +10,8 @@ import { Choice, Segmented } from "@/components/admin/choice";
 import { FormRow } from "@/components/admin/form-layout";
 import { InvestorAllocator, type AllocatorInvestor } from "@/components/admin/investor-allocator";
 import { BuyerPicker, passportOk, phoneDigits, type Buyer, type BuyerRecord } from "@/components/admin/new-order-buyer";
-import { ScheduleExport, type ScheduleSheet } from "@/components/admin/schedule-export";
+import { ScheduleExport } from "@/components/admin/schedule-export";
+import { loadContract } from "@/components/admin/contract";
 import { Stepper, type StepDef } from "@/components/admin/stepper";
 import { paymentMethods } from "@/components/admin/order-payments";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -50,15 +51,16 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
   // The agreed sum follows the price, and the cash received follows the agreed sum, until someone types their own.
   const [total, setTotal] = useState<string | null>(null);
   const [received, setReceived] = useState<string | null>(null);
-  const [cost, setCost] = useState("");
-  const [initial, setInitial] = useState("0");
+  // In an installment the cost starts as the agreed price, and the initial payment as the policy minimum, until someone types their own.
+  const [costInput, setCost] = useState<string | null>(null);
+  const [initialInput, setInitial] = useState<string | null>(null);
   const [months, setMonths] = useState(6);
   const [first, setFirst] = useState(() => nextMonth(today));
   const [method, setMethod] = useState("cash");
   const [entries, setEntries] = useState<Record<string, string>>({});
   const [createdId, setCreatedId] = useState("");
   const [buyerSaved, setBuyerSaved] = useState(false);
-  const [finished, setFinished] = useState<ScheduleSheet | null>(null);
+  const [finished, setFinished] = useState<{ facts: [string, string][]; rows: { sequence_no: number; due_date: string; amount_uzs: string }[] } | null>(null);
   const progress = useRef<{ order?: string; customer?: string; linked?: boolean; terms?: boolean; funding?: boolean; receipt?: boolean; schedule?: boolean; sale?: boolean }>({});
   const orderKey = useRef("");
   const receiptKey = useRef("");
@@ -72,6 +74,8 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
   const policy = setup.pricing_policy;
   const locked = !!createdId;
   const installment = type === "installment";
+  const cost = costInput ?? (installment ? agreed : "");
+  const initial = initialInput ?? (installment && policy && positive(cost) ? minimumInitial(BigInt(cost), policy).toString() : "0");
   const product = variant ? `${variantLabel(variant)}${quantity > 1 ? ` · ${quantity} dona` : ""}` : "—";
 
   let quote: ReturnType<typeof priceInstallment> | null = null;
@@ -158,7 +162,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
     if (buyer && !done.linked)
       await step("mijoz", async () => {
         if (buyer.kind === "new" && !done.customer) {
-          const d = await staffFetch<{ customer: BuyerRecord }>("/api/admin/customers", "POST", { action: "create", name: buyer.name.trim(), phone: buyer.phone, passport: buyer.passport });
+          const d = await staffFetch<{ customer: BuyerRecord }>("/api/admin/customers", "POST", { action: "create", name: buyer.name.trim(), phone: buyer.phone, relation: buyer.relation.trim(), passport: buyer.passport });
           done.customer = d.customer.id;
         }
         await staffFetch(endpoint + "/customer", "PUT", { customerId: buyer.kind === "existing" ? buyer.customer.id : done.customer });
@@ -196,7 +200,6 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
     toast.success("Buyurtma yaratildi.");
     if (installment && quote)
       setFinished({
-        title: product,
         facts: [
           ["Mijoz", buyerName],
           ["Nasiya jami", formatMoney(quote.total)],
@@ -204,7 +207,6 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
           ["Muddat", `${months} oy`],
         ],
         rows: schedule,
-        file: "tolov-jadvali-" + done.order!.slice(0, 8),
       });
     else router.push("/staff/orders/" + done.order);
   }
@@ -219,10 +221,10 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
             <p className="text-sm text-muted-foreground">Mahsulot ombordan chiqarildi, to‘lov jadvali tuzildi. Jadvalni mijozga berish uchun yuklab oling.</p>
           </div>
         </div>
-        <SummaryList rows={finished.facts} />
+        <SummaryList copy rows={finished.facts} />
         <ScheduleTable rows={finished.rows} />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <ScheduleExport sheet={finished} />
+          <ScheduleExport load={() => loadContract(createdId)} />
           <Link href={"/staff/orders/" + createdId} className={buttonVariants()}>
             Buyurtma sahifasi
             <ArrowRightIcon data-icon="inline-end" />
@@ -318,7 +320,21 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
             <>
               {(!buyer || !buyerHasPassport) && <Notice tone="warning">Nasiya uchun pasporti kiritilgan mijoz kerak. «Mijoz» qadamida tanlang yoki qo‘shing.</Notice>}
               <FormRow cols={3}>
-                <TextField label="Tan narxi">
+                <TextField
+                  label="Tan narxi"
+                  description={
+                    costInput !== null && costInput !== agreed && positive(agreed) ? (
+                      <>
+                        Mahsulot narxi <Money value={agreed} />.{" "}
+                        <button type="button" className="underline underline-offset-2 hover:text-foreground" disabled={locked} onClick={() => { setCost(null); setInitial(null); }}>
+                          Qaytarish
+                        </button>
+                      </>
+                    ) : (
+                      "Mahsulot narxidan olindi."
+                    )
+                  }
+                >
                   {id => (
                     <MoneyInput
                       id={id}
@@ -327,7 +343,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
                       disabled={locked}
                       onChange={value => {
                         setCost(value);
-                        if (positive(value)) setInitial(minimumInitial(BigInt(value), policy).toString());
+                        setInitial(null);
                       }}
                     />
                   )}
@@ -338,7 +354,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
                 <TextField label="Muddat, oy">{id => <Input id={id} name="months" type="number" inputMode="numeric" min={1} max={60} className="tabular-nums" value={months} disabled={locked} onChange={e => setMonths(Number(e.target.value))} />}</TextField>
               </FormRow>
               {quote && (
-                <SummaryList
+                <SummaryList copy
                   rows={[
                     ["Qolgan tan narxi", <Money key="a" value={quote.principal} />],
                     ["Ustama, oyiga " + policy.monthlyMarkupBps / 100 + "%", <Money key="b" value={quote.markup} />],
@@ -353,7 +369,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
           {investors && principal !== null && (
             <div className="flex flex-col gap-3 border-t pt-4">
               <h3 className="text-sm font-semibold">
-                Investorlar <span className="font-normal text-muted-foreground">· ixtiyoriy, tan narxi <Money value={principal} /></span>
+                Investorlar
               </h3>
               <InvestorAllocator investors={investors} principal={principal} entries={entries} onChange={setEntries} disabled={locked} />
             </div>
@@ -393,7 +409,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
                 <TextField label="Birinchi oylik to‘lov sanasi" className="sm:max-w-xs">
                   {id => <Input id={id} name="first" type="date" min={today} value={first} disabled={locked} onChange={e => setFirst(e.target.value)} />}
                 </TextField>
-                <SummaryList
+                <SummaryList copy
                   rows={[
                     ["Mahsulot", product],
                     ["Mijoz", buyerName || "—"],

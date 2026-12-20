@@ -158,10 +158,10 @@ test("staff requests, role checks, stock movement and delivery lifecycle",async(
   assert.equal((await call(schedulePath,"GET",undefined,investor)).status,403);
   assert.equal((await call(schedulePath,"POST",{action:"activate",months:3,firstDate:"2027-01-31"},seller)).status,201);
   const schedule=await call(schedulePath,"GET",undefined,seller);
-  assert.deepEqual(schedule.data.schedule.map(s=>s.amount_uzs),["262","261","261"]);
+  assert.deepEqual(schedule.data.schedule.map(s=>s.amount_uzs),["261","261","261"]);
   const firstRow=schedule.data.schedule[0];
-  const monthly={action:"receipt",scheduleId:firstRow.id,amount:"262",date,method:"cash",key:randomUUID()};
-  assert.equal((await call(schedulePath,"POST",{...monthly,amount:"263"},seller)).status,409);
+  const monthly={action:"receipt",scheduleId:firstRow.id,amount:"261",date,method:"cash",key:randomUUID()};
+  assert.equal((await call(schedulePath,"POST",{...monthly,amount:"262"},seller)).status,409);
   assert.equal((await call(schedulePath,"POST",monthly,seller)).status,409);
   // A pre-allocation historical receipt remains readable, retryable and reversible.
   await pool.query(`INSERT INTO installment_receipts(store_id,schedule_id,amount_uzs,idempotency_key,recorded_by,received_on,method)
@@ -169,13 +169,13 @@ test("staff requests, role checks, stock movement and delivery lifecycle",async(
     [storeId,firstRow.id,monthly.amount,monthly.key,date]);
   assert.equal((await call(schedulePath,"POST",monthly,seller)).status,200);
   const consolidated=await call(nextPath+"/payments","GET",undefined,seller);
-  assert.equal(consolidated.data.received_uzs,"562");
+  assert.equal(consolidated.data.received_uzs,"561");
   assert.equal(consolidated.data.remaining_uzs,"522");
   const monthlyHistory=await call(schedulePath,"GET",undefined,seller);
   const reverseMonthly={action:"reverse",receiptId:monthlyHistory.data.receipts[0].id,reason:"Fixture correction"};
   assert.equal((await call(schedulePath,"POST",reverseMonthly,seller)).status,403);
   assert.equal((await call(schedulePath,"POST",reverseMonthly,admin)).status,201);
-  assert.equal((await call(nextPath+"/payments","GET",undefined,seller)).data.remaining_uzs,"784");
+  assert.equal((await call(nextPath+"/payments","GET",undefined,seller)).data.remaining_uzs,"783");
   const investorId=(await pool.query("SELECT account_id FROM memberships WHERE store_id=$1 AND role='investor'",[storeId])).rows[0].account_id;
   const secondInvestor=await session("investor");
   const secondId=(await pool.query("SELECT account_id FROM memberships WHERE store_id=$1 AND role='investor' AND account_id<>$2",[storeId,investorId])).rows[0].account_id;
@@ -245,8 +245,9 @@ test("staff requests, role checks, stock movement and delivery lifecycle",async(
   assert.equal((await call(nextPath+"/sale","POST",{revision:readySale.data.order.revision},seller)).status,200);
   assert.equal((await call(returnPath,"POST",credit,investor)).status,403);
   assert.equal((await call(returnPath,"POST",credit,seller)).status,403);
-  assert.equal((await call(returnPath,"POST",{...credit,entries:[{accountId:investorId,amount:"299"}]},admin)).status,400);
-  assert.equal((await call(returnPath,"POST",credit,admin)).status,201);
+  // Confirming the sale already split the initial payment, so a different split is refused and the computed one repeats.
+  assert.equal((await call(returnPath,"POST",{...credit,entries:[{accountId:investorId,amount:"299"}]},admin)).status,409);
+  assert.equal((await call(returnPath,"POST",credit,admin)).status,200);
   assert.equal((await call(returnPath,"POST",credit,admin)).status,200);
   const returned=await call("/api/investor/summary","GET",undefined,investor);
   assert.equal(returned.data.returned_uzs,"210");
@@ -402,8 +403,17 @@ test("staff requests, role checks, stock movement and delivery lifecycle",async(
   assert.ok(secondPage.items.length>0);
   const seen = new Set(firstPage.items.map(o=>o.id));
   assert.ok(secondPage.items.every(o=>!seen.has(o.id)));
-  const match = await call("/api/admin/orders?q="+id+"&status=in_progress","GET",undefined,seller);
+  const match = await call("/api/admin/orders?q="+id,"GET",undefined,seller);
   assert.deepEqual(match.data.items.map(o=>o.id),[id]);
+  // Every order falls under exactly one status filter.
+  const hits=[];
+  for(const status of ["new","draft","active","closed","sold","cancelled"]){
+    const found=await call("/api/admin/orders?q="+id+"&status="+status,"GET",undefined,seller);
+    assert.equal(found.status,200);
+    if(found.data.items.some(o=>o.id===id))hits.push(status);
+  }
+  assert.equal(hits.length,1);
+  assert.equal((await call("/api/admin/orders?status=in_progress","GET",undefined,seller)).status,400);
   const temporary={...monthly,key:randomUUID(),amount:"100"};
   assert.equal((await call(schedulePath,"POST",temporary,seller)).status,201);
   const temporaryId=(await call(schedulePath,"POST",temporary,seller)).data.id;
@@ -440,7 +450,7 @@ test("staff requests, role checks, stock movement and delivery lifecycle",async(
   const settledOther=(await call("/api/investor/summary","GET",undefined,secondInvestor)).data;
   assert.equal(settledOwn.outstanding_uzs,"0");
   assert.equal(settledOther.outstanding_uzs,"0");
-  assert.equal(BigInt(settledOwn.received_profit_cents)+BigInt(settledOther.received_profit_cents),7140n);
+  assert.equal(BigInt(settledOwn.received_profit_cents)+BigInt(settledOther.received_profit_cents),7055n);
   const periodReport=(await call(period,"GET",undefined,investor)).data;
   assert.equal(periodReport.months[0].received_profit_cents,settledOwn.received_profit_cents);
   assert.equal(periodReport.months[0].returned,"700");

@@ -11,7 +11,7 @@ export async function GET(_request:Request,{params}:Context){
   const {id}=await params;if(!isUuid(id))return response({error:"Buyurtma topilmadi"},404);
   const storeId=configuredStoreId();
   if(!await requireStoreRole(storeId,["owner","admin","seller"]))return response({error:"Ruxsat yo‘q"},403);
-  const {rows}=await database().query("SELECT id,source,request_status,sale_status,fulfillment_status,revision,created_at FROM orders WHERE store_id=$1 AND id=$2",[storeId,id]);
+  const {rows}=await database().query("SELECT id,number,source,request_status,sale_status,fulfillment_status,revision,created_at FROM orders WHERE store_id=$1 AND id=$2",[storeId,id]);
   if(!rows.length)return response({error:"Buyurtma topilmadi"},404);
   const items=await database().query("SELECT i.variant_id,p.name,v.color,v.storage_label,i.quantity,i.unit_price_uzs::text FROM order_items i JOIN variants v ON v.store_id=i.store_id AND v.id=i.variant_id JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id WHERE i.store_id=$1 AND i.order_id=$2",[storeId,id]);
   return response({order:rows[0],items:items.rows});

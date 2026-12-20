@@ -3,18 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, EyeIcon, PencilIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { EmptyState, ErrorState, LoadingBlock, Money, PageHeader, RefreshButton, StatusBadge, TableFrame, formatStamp } from "@/components/admin/kit";
-import { orderState } from "@/components/admin/order-status";
+import { orderState, orderStateLabels } from "@/components/admin/order-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Segmented } from "@/components/admin/choice";
-import { requestLabels, sourceLabels, staffFetch, type StaffOrder } from "@/lib/staff-client";
+import { Choice } from "@/components/admin/choice";
+import { SortHead, useSort } from "@/components/admin/sortable";
+import { staffFetch, type StaffOrder } from "@/lib/staff-client";
 import { cn } from "@/lib/utils";
 
 type Page = { items: StaffOrder[]; next: string | null };
-const shortId = (id: string) => id.slice(0, 8);
 const href = (id: string) => "/staff/orders/" + id;
 
 export default function StaffInbox() {
@@ -24,6 +24,7 @@ export default function StaffInbox() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [period, setPeriod] = useState("");
   const [pages, setPages] = useState<string[]>([]);
   const [revision, setRevision] = useState(0);
   const cursor = pages[pages.length - 1];
@@ -33,7 +34,7 @@ export default function StaffInbox() {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    const params = new URLSearchParams({ q: query.trim(), status });
+    const params = new URLSearchParams({ q: query.trim(), status, period });
     if (cursor) params.set("after", cursor);
     const timer = setTimeout(
       () => {
@@ -52,10 +53,19 @@ export default function StaffInbox() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, status, cursor, revision]);
+  }, [query, status, period, cursor, revision]);
 
-  const orders = data?.items ?? [];
-  const filtered = !!query.trim() || !!status;
+  const loaded = data?.items ?? [];
+  // Sorting reorders the rows of the open page (up to 100); the server keeps newest first across pages.
+  const { rows: orders, sort, toggle } = useSort(loaded, {
+    number: o => o.number,
+    buyer: o => o.customer_name ?? o.website_reference,
+    product: o => o.product,
+    total: o => BigInt(o.total_uzs ?? "0"),
+    date: o => o.created_at,
+    state: o => orderState(o).label,
+  });
+  const filtered = !!query.trim() || !!status || !!period;
   const reload = () => setRevision(r => r + 1);
   // First load: skeleton. Later loads keep the current rows on screen (dimmed), so nothing jumps.
   const stale = loading && !!data;
@@ -76,29 +86,46 @@ export default function StaffInbox() {
           <Input
             type="search"
             name="q"
-            aria-label="Buyurtma raqami bo‘yicha qidirish"
-            placeholder="Buyurtma raqami"
+            aria-label="Buyurtma raqami yoki mijoz ismi bo‘yicha qidirish"
+            placeholder="Raqam yoki mijoz ismi"
             autoComplete="off"
             spellCheck={false}
-            className="pl-8 font-mono placeholder:font-sans"
+            className="pl-8"
             value={query}
-            maxLength={36}
+            maxLength={80}
             onChange={e => {
               setPages([]);
-              setQuery(e.target.value.toLowerCase().replace(/[^0-9a-f-]/g, ""));
+              setQuery(e.target.value);
             }}
           />
         </div>
-        <Segmented
+        <Choice
           name="order-status"
-          aria-label="Holat bo‘yicha"
-          className="shrink-0 overflow-x-auto *:flex-none sm:w-auto"
-          value={status || "all"}
+          aria-label="Holat"
+          className="sm:w-44"
+          value={status}
           onValueChange={value => {
             setPages([]);
-            setStatus(value === "all" ? "" : value);
+            setStatus(value);
           }}
-          options={[{ value: "all", label: "Barchasi" }, ...Object.entries(requestLabels).map(([value, label]) => ({ value, label }))]}
+          options={[{ value: "", label: "Barcha holatlar" }, ...Object.entries(orderStateLabels).map(([value, label]) => ({ value, label }))]}
+        />
+        <Choice
+          name="order-period"
+          aria-label="Sana"
+          className="sm:w-44"
+          value={period}
+          onValueChange={value => {
+            setPages([]);
+            setPeriod(value);
+          }}
+          options={[
+            { value: "", label: "Barcha sanalar" },
+            { value: "today", label: "Bugun" },
+            { value: "7d", label: "Oxirgi 7 kun" },
+            { value: "30d", label: "Oxirgi 30 kun" },
+            { value: "month", label: "Shu oy" },
+          ]}
         />
       </div>
 
@@ -123,15 +150,14 @@ export default function StaffInbox() {
               const state = orderState(o);
               return (
                 <li key={o.id}>
-                  <Link href={href(o.id)} className="flex flex-col gap-1.5 px-4 py-3 outline-none focus-visible:bg-muted active:bg-muted" aria-label={`Buyurtma ${shortId(o.id)}, ${state.label}`}>
+                  <Link href={href(o.id)} className="flex flex-col gap-1.5 px-4 py-3 outline-none focus-visible:bg-muted active:bg-muted" aria-label={`Buyurtma №${o.number}, ${state.label}`}>
                     <span className="flex items-center justify-between gap-3">
-                      <span className="font-mono text-sm font-medium">{shortId(o.id)}</span>
+                      <span className="text-sm font-medium tabular-nums">№{o.number}</span>
                       <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
                     </span>
                     <span className="flex items-baseline justify-between gap-3 text-sm">
                       <span className="truncate text-muted-foreground">
-                        {formatStamp(o.created_at)} · {sourceLabels[o.source]}
-                        {o.website_reference ? " · " + o.website_reference : ""}
+                        {[o.customer_name, o.product, formatStamp(o.created_at)].filter(Boolean).join(" · ")}
                       </span>
                       <Money value={o.total_uzs ?? "0"} className="font-medium" />
                     </span>
@@ -145,11 +171,27 @@ export default function StaffInbox() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Buyurtma</TableHead>
-                    <TableHead>Sana</TableHead>
-                    <TableHead>Manba</TableHead>
-                    <TableHead>Holat</TableHead>
-                    <TableHead className="text-right">Summa</TableHead>
+                    <SortHead k="number" sort={sort} onSort={toggle} className="w-16">
+                      №
+                    </SortHead>
+                    <SortHead k="buyer" sort={sort} onSort={toggle}>
+                      Mijoz
+                    </SortHead>
+                    <SortHead k="product" sort={sort} onSort={toggle}>
+                      Mahsulot
+                    </SortHead>
+                    <SortHead k="total" sort={sort} onSort={toggle} align="right" className="text-right">
+                      Summa
+                    </SortHead>
+                    <SortHead k="date" sort={sort} onSort={toggle}>
+                      Sana
+                    </SortHead>
+                    <SortHead k="state" sort={sort} onSort={toggle}>
+                      Holat
+                    </SortHead>
+                    <TableHead className="w-20">
+                      <span className="sr-only">Amallar</span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -166,20 +208,29 @@ export default function StaffInbox() {
                         }}
                       >
                         <TableCell>
-                          <Link href={href(o.id)} onClick={e => e.stopPropagation()} className="font-mono font-medium underline-offset-4 hover:underline focus-visible:underline" aria-label={"Buyurtma " + o.id}>
-                            {shortId(o.id)}
+                          <Link href={href(o.id)} onClick={e => e.stopPropagation()} className="font-medium tabular-nums underline-offset-4 hover:underline focus-visible:underline" aria-label={"Buyurtma №" + o.number}>
+                            №{o.number}
                           </Link>
+                        </TableCell>
+                        <TableCell className="max-w-48 truncate">{o.customer_name ?? <span className="text-muted-foreground">{o.website_reference ?? "—"}</span>}</TableCell>
+                        <TableCell className="max-w-64 truncate">{o.product ?? "—"}</TableCell>
+                        <TableCell className="text-right font-medium">
+                          <Money value={o.total_uzs ?? "0"} />
                         </TableCell>
                         <TableCell className="text-muted-foreground tabular-nums">{formatStamp(o.created_at)}</TableCell>
                         <TableCell>
-                          {sourceLabels[o.source]}
-                          {o.website_reference && <span className="ml-1.5 font-mono text-muted-foreground">{o.website_reference}</span>}
-                        </TableCell>
-                        <TableCell>
                           <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
                         </TableCell>
-                        <TableCell className="text-right font-medium">
-                          <Money value={o.total_uzs ?? "0"} />
+                        <TableCell className="py-1 text-right">
+                          {/* Both open the order: it is where payments, the buyer and the schedule are changed. */}
+                          <span className="inline-flex gap-0.5">
+                            <Link href={href(o.id)} onClick={e => e.stopPropagation()} className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`№${o.number}: ko‘rish`} title="Ko‘rish">
+                              <EyeIcon />
+                            </Link>
+                            <Link href={href(o.id)} onClick={e => e.stopPropagation()} className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`№${o.number}: tahrirlash`} title="Tahrirlash">
+                              <PencilIcon />
+                            </Link>
+                          </span>
                         </TableCell>
                       </TableRow>
                     );

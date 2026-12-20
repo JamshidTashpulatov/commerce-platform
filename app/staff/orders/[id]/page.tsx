@@ -5,12 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EllipsisIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ActionDialog, BackLink, ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Figure, Figures, Notice, StatusBadge, TableFrame, errorText, formatDay, formatStamp, isAdminRole, useStaffRole } from "@/components/admin/kit";
-import { Block, HistoryBlock, InvestorsBlock, PaymentsBlock } from "@/components/admin/order-blocks";
+import { Block, InvestorsBlock, PaymentsBlock } from "@/components/admin/order-blocks";
 import { OrderCapitalReturns } from "@/components/admin/order-capital-returns";
 import { CustomerRatingCard } from "@/components/admin/customer-rating";
 import { OrderCustomer, customersOffText } from "@/components/admin/order-customer";
 import { OrderFunding } from "@/components/admin/order-funding";
 import { OrderInstallments } from "@/components/admin/order-installments";
+import { ScheduleExport } from "@/components/admin/schedule-export";
+import { loadContract } from "@/components/admin/contract";
 import { OrderPayments } from "@/components/admin/order-payments";
 import { useOrderProgress } from "@/components/admin/order-progress";
 import { OrderReviews } from "@/components/admin/order-reviews";
@@ -146,7 +148,7 @@ export default function StaffOrderDetails() {
   const first = detail.items[0];
 
   // One status for the whole order. The three underlying fields stay in the data and appear as small facts.
-  const status = orderState(o, { settled: !!settled, contractActive: contract?.status === "active" });
+  const status = orderState({ ...o, payment_type: terms?.payment_type, contract_status: contract?.status });
 
   // The next thing to do, chosen from the order's state. Everything else stays reachable in its block.
   type Step = { label: string; done: boolean; action?: { label: string; run: () => void }; skip?: boolean };
@@ -180,7 +182,7 @@ export default function StaffOrderDetails() {
             <p className="text-sm text-pretty text-muted-foreground">
               {first && [first.storage_label, first.color, first.quantity > 1 ? first.quantity + " dona" : null].filter(Boolean).join(" · ")}
               {first && " · "}
-              <span className="font-mono">{o.id.slice(0, 8)}</span> · {formatStamp(o.created_at)} · {sourceLabels[o.source]}
+              <span className="tabular-nums">№{o.number}</span> · {formatStamp(o.created_at)} · {sourceLabels[o.source]}
               {website ? " · " + website.reference : ""}
             </p>
             <p className="text-sm">
@@ -302,6 +304,8 @@ export default function StaffOrderDetails() {
               <Button type="button" variant="outline" onClick={() => setSheet({ kind: "schedule" })}>
                 Jadval yaratish
               </Button>
+            ) : contract ? (
+              <ScheduleExport load={() => loadContract(id)} />
             ) : undefined
           }
         >
@@ -375,7 +379,6 @@ export default function StaffOrderDetails() {
       )}
 
       {admin && <OrderReviews orderId={o.id} version={version} hideEmpty />}
-      <HistoryBlock events={p.history} />
 
       <ActionDialog open={sheet?.kind === "customer"} title="Xaridor" onClose={close}>
         <OrderCustomer plain endpoint={endpoint} cancelled={cancelled} passportRequired={installment} onLinked={done} websiteContact={website && !linked ? { name: website.name, phone: website.phone, existing: !!p.website?.existing_customer } : null} />

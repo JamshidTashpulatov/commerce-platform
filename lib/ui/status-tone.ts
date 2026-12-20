@@ -17,7 +17,7 @@ export const statusTones = {
   sale: { sold: "success", not_sold: "neutral" },
   delivery: { delivered: "success", in_transit: "warning", not_delivered: "neutral" },
   /** The single status shown for a whole order (app/staff/orders/[id]). */
-  order: { new: "warning", accepted: "warning", sold: "info", delivered: "success", installment: "info", closed: "success", cancelled: "danger" },
+  order: { new: "warning", draft: "neutral", active: "info", closed: "success", sold: "success", cancelled: "danger" },
   /** An instalment month or a payment line. */
   installment: { paid: "success", overdue: "danger", pending: "neutral", waiting: "neutral" },
   contract: { active: "info", settled: "success" },
