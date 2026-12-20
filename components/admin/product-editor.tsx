@@ -18,8 +18,11 @@ import { staffFetch } from "@/lib/staff-client";
 import { modelFamily } from "@/lib/storefront";
 import { cn } from "@/lib/utils";
 import { Choice, Segmented } from "./choice";
+import { RichText } from "./rich-text";
+import { SpecsEditor, specsIn, specsOut, specsProblem, type SpecSectionDraft } from "./specs-editor";
+import type { Block, SpecSection } from "@/lib/product-content";
 
-export type CatalogProduct = { id: string; name: string; category: string; model: string | null; description: string; image_url: string | null; media?: string[]; published: boolean; revision: number; option_groups: OptionGroup[] };
+export type CatalogProduct = { id: string; name: string; category: string; model: string | null; description: string; position?: number | null; body?: Block[]; specs?: SpecSection[]; image_url: string | null; media?: string[]; published: boolean; revision: number; option_groups: OptionGroup[] };
 export type CatalogVariant = { id: string; product_id: string; sku: string; color: string; storage_label: string | null; price_uzs: string; quantity: number; active: boolean; revision: number; option_values: OptionSelection; image_url: string | null };
 export const combination = (v: { option_values: OptionSelection; color: string; storage_label: string | null }) => (Object.keys(v.option_values).length ? Object.values(v.option_values).join(" · ") : [v.storage_label, v.color].filter(Boolean).join(" · "));
 
@@ -28,7 +31,10 @@ type DraftValue = { key: string; origin: string | null; label: string; imageUrl:
 type DraftGroup = { key: string; origin: string | null; name: string; affectsPrice: boolean; values: DraftValue[] };
 /** What can be edited on one variant row. Existing variants are keyed by id, new ones by their combination. */
 type RowDraft = { sku: string; price: string; quantity: string; active: boolean; imageUrl: string | null };
-type Draft = { name: string; description: string; category: string; model: string; published: boolean; media: string[]; groups: DraftGroup[]; rows: Record<string, RowDraft>; assign: Record<string, Record<string, string>>; basePrice: string };
+const POSITION_ERROR = "O‘rin 1 dan 9999 gacha butun son bo‘lishi kerak.";
+const positionOk = (v: string) => !v.trim() || (/^\d{1,4}$/.test(v.trim()) && Number(v) >= 1);
+
+type Draft = { name: string; description: string; position: string; body: Block[]; specs: SpecSectionDraft[]; category: string; model: string; published: boolean; media: string[]; groups: DraftGroup[]; rows: Record<string, RowDraft>; assign: Record<string, Record<string, string>>; basePrice: string };
 const uid = () => crypto.randomUUID();
 const priceOk = (v: string) => /^[1-9][0-9]{0,8}$/.test(v);
 const quantityOk = (v: string) => /^(0|[1-9][0-9]{0,4}|100000)$/.test(v);
@@ -36,10 +42,11 @@ const digits = (v: string) => v.replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "").
 const MAX_ROWS = 400;
 const MAX_MEDIA = 12;
 const NEW_CATEGORY = "__new_category__";
-type Tab = "basics" | "media" | "options" | "prices";
+type Tab = "basics" | "details" | "media" | "options" | "prices";
 // The editor in four short tabs instead of one long page. A new product walks through them in order.
 const TABS: { value: Tab; label: string }[] = [
   { value: "basics", label: "Asosiy" },
+  { value: "details", label: "Tavsif" },
   { value: "media", label: "Rasmlar" },
   { value: "options", label: "Variantlar" },
   { value: "prices", label: "Narx va qoldiq" },
@@ -63,6 +70,9 @@ function initialDraft(product: CatalogProduct | null, variants: CatalogVariant[]
   return {
     name: product?.name ?? "",
     description: product?.description ?? "",
+    position: product?.position ? String(product.position) : "",
+    body: product?.body ?? [],
+    specs: specsIn(product?.specs ?? []),
     category: product?.category ?? "",
     model: product?.model ?? "",
     published: product?.published ?? false,
@@ -181,8 +191,8 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
     return (priceOk(r.price) || (!!l.variant && !r.active)) && quantityOk(r.quantity);
   });
   const problems = planned?.problems ?? [];
-  const valid = !!draft.name.trim() && !!draft.category.trim() && groupsValid && !problems.length && !table.tooMany && rowsValid && lines.length > 0;
-  const invalidReason = !draft.name.trim() ? "Mahsulot nomini kiriting." : !draft.category.trim() ? "Turkumni tanlang." : !groupsValid ? "Xususiyat nomi va qiymatlarini to‘ldiring, takror bo‘lmasin." : table.tooMany ? `Kombinatsiyalar ${MAX_ROWS} tadan oshdi. Qiymatlarni kamaytiring.` : !rowsValid ? "Har bir yoqilgan variantga narx va qoldiqni kiriting." : problems.length ? "Variantlardagi muammoni hal qiling." : "";
+  const valid = !!draft.name.trim() && !!draft.category.trim() && positionOk(draft.position) && !specsProblem(draft.specs) && groupsValid && !problems.length && !table.tooMany && rowsValid && lines.length > 0;
+  const invalidReason = !draft.name.trim() ? "Mahsulot nomini kiriting." : !draft.category.trim() ? "Turkumni tanlang." : !positionOk(draft.position) ? POSITION_ERROR : specsProblem(draft.specs) ? "Xarakteristikada har bir qatorga nom va qiymat kiriting." : !groupsValid ? "Xususiyat nomi va qiymatlarini to‘ldiring, takror bo‘lmasin." : table.tooMany ? `Kombinatsiyalar ${MAX_ROWS} tadan oshdi. Qiymatlarni kamaytiring.` : !rowsValid ? "Har bir yoqilgan variantga narx va qoldiqni kiriting." : problems.length ? "Variantlardagi muammoni hal qiling." : "";
 
   async function save() {
     if (!valid || locked || pending.current) return;
@@ -197,6 +207,9 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
         category: draft.category.trim(),
         model: draft.model.trim() || null,
         description: draft.description.trim(),
+        position: draft.position.trim() ? Number(draft.position) : null,
+        body: draft.body,
+        specs: specsOut(draft.specs),
         media: draft.media,
         published: draft.published,
         optionGroups: next,
@@ -267,7 +280,8 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
 
 
   const tabErrors: Record<Tab, boolean> = {
-    basics: !draft.name.trim() || !draft.category.trim(),
+    basics: !draft.name.trim() || !draft.category.trim() || !positionOk(draft.position),
+    details: specsProblem(draft.specs),
     media: false,
     options: !groupsValid || table.tooMany || problems.length > 0,
     prices: !rowsValid || lines.length === 0,
@@ -285,7 +299,7 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
     setTab(TABS[tabIndex + 1].value);
   };
   const reasonFor = (t: Tab) =>
-    t === "basics" ? (!draft.name.trim() ? "Mahsulot nomini kiriting." : "Turkumni tanlang.") : t === "options" ? (table.tooMany ? `Kombinatsiyalar ${MAX_ROWS} tadan oshdi. Qiymatlarni kamaytiring.` : problems.length ? "Variantlardagi muammoni hal qiling." : "Xususiyat nomi va qiymatlarini to‘ldiring, takror bo‘lmasin.") : "Har bir yoqilgan variantga narx va qoldiqni kiriting.";
+    t === "basics" ? (!draft.name.trim() ? "Mahsulot nomini kiriting." : !draft.category.trim() ? "Turkumni tanlang." : POSITION_ERROR) : t === "details" ? "Xarakteristikada har bir qatorga nom va qiymat kiriting." : t === "options" ? (table.tooMany ? `Kombinatsiyalar ${MAX_ROWS} tadan oshdi. Qiymatlarni kamaytiring.` : problems.length ? "Variantlardagi muammoni hal qiling." : "Xususiyat nomi va qiymatlarini to‘ldiring, takror bo‘lmasin.") : "Har bir yoqilgan variantga narx va qoldiqni kiriting.";
   // A tab is flagged once it matters: on a new product only tabs already passed (or just tried), on an edit once something changed.
   const flagged = (i: number) => tabErrors[TABS[i].value] && (isNew ? i < tabIndex || attempted : dirty);
   const footerMessage = isNew ? (attempted && tabErrors[tab] ? reasonFor(tab) : "") : dirty ? invalidReason || "Saqlanmagan o‘zgarishlar" : "";
@@ -427,12 +441,15 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
 
         <TabsContent value="basics">
           <FormSections>
-            <FormSection title="Mahsulot" description="Saytda ko‘rinadigan nom, turkum va qisqa tavsif.">
+            <FormSection title="Mahsulot" description="Saytda ko‘rinadigan nom, turkum va qisqa tavsif. To‘liq tavsif va xarakteristikalar “Tavsif”da.">
               <TextField label="Nomi" error={attempted && !draft.name.trim() ? "Nomini kiriting." : undefined}>
                 {id => <Input id={id} name="name" required maxLength={120} placeholder="Masalan, iPhone 16 Pro" value={draft.name} disabled={locked} aria-invalid={attempted && !draft.name.trim() ? true : undefined} onChange={e => set({ name: e.target.value })} />}
               </TextField>
               <FormRow>{categoryField}</FormRow>
-              <TextField label="Tavsif" description="Ixtiyoriy. Bir-ikki jumla yetarli.">
+              <TextField label="Turkumdagi o‘rni" description="Ixtiyoriy. 1 — turkum sahifasida eng birinchi. Bo‘sh qolsa, raqamlilardan keyin, yangilari oldinda chiqadi." error={(attempted || dirty) && !positionOk(draft.position) ? POSITION_ERROR : undefined}>
+                {id => <Input id={id} name="position" inputMode="numeric" className="max-w-32" placeholder="Avtomatik" value={draft.position} disabled={locked} aria-invalid={!positionOk(draft.position) ? true : undefined} onChange={e => set({ position: e.target.value.replace(/[^0-9]/g, "").slice(0, 4) })} />}
+              </TextField>
+              <TextField label="Qisqa tavsif" description="Ixtiyoriy. Bir-ikki jumla: qidiruv natijalari va havola oldindan ko‘rinishida chiqadi.">
                 {id => <Textarea id={id} name="description" rows={3} maxLength={3000} value={draft.description} disabled={locked} onChange={e => set({ description: e.target.value })} />}
               </TextField>
               <Disclosure title="Qo‘shimcha" summary={draft.model.trim() ? "Model: " + draft.model.trim() : draft.name.trim() ? "Model: " + modelFamily(draft.name) + " (avtomatik)" : undefined}>
@@ -449,6 +466,18 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
                   </div>
                 )}
               </Disclosure>
+            </FormSection>
+          </FormSections>
+        </TabsContent>
+
+        <TabsContent value="details">
+          <FormSections>
+            <FormSection title="Mahsulot haqida" description="Mahsulot sahifasidagi to‘liq tavsif. Sarlavha, ro‘yxat, qalin va kursiv matn, havola qo‘shish mumkin.">
+              <RichText value={draft.body} disabled={locked} placeholder="Mahsulot haqida yozing…" onChange={body => set({ body })} />
+            </FormSection>
+            <FormSection title="Xarakteristikalar" description="Bo‘limlarga ajratilgan texnik ma’lumotlar: Ekran, Protsessor, Kamera va hokazo. Saytda jadval ko‘rinishida chiqadi.">
+              <SpecsEditor value={draft.specs} disabled={locked} onChange={specs => set({ specs })} />
+              {(attempted || dirty) && specsProblem(draft.specs) && <InlineError message="Har bir qatorga nom va qiymat kiriting yoki bo‘sh qatorni o‘chiring." />}
             </FormSection>
           </FormSections>
         </TabsContent>

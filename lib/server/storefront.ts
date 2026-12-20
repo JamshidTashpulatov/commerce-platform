@@ -1,4 +1,5 @@
 import "server-only";
+import {validBody,validSpecs,type Block,type SpecSection} from "../product-content";
 import sharp from "sharp";
 import {unstable_cache} from "next/cache";
 import {variantImage,type OptionGroup,type OptionSelection} from "../catalog-options";
@@ -19,7 +20,9 @@ export type StoreProduct={
 export type StoreVariant={id:string;label:string;price:string;inStock:boolean;image:string|null;options:OptionSelection};
 export type StoreProductDetail=StoreProduct&{groups:OptionGroup[];skus:StoreVariant[];tones:Record<string,Tone>;
   /** Extra pictures of the product, after the cover. Shown in the gallery after the variant pictures. */
-  media:string[]};
+  media:string[];
+  /** The long description and the specifications, checked again here: only allowed blocks are drawn. */
+  body:Block[];specs:SpecSection[]};
 
 const safe=(url:string|null)=>url&&approvedImageUrl(url)?url:null;
 function publicGroups(raw:OptionGroup[]):OptionGroup[]{
@@ -55,7 +58,7 @@ export async function listProducts(limit=200):Promise<StoreProduct[]>{
 export async function getProduct(id:string):Promise<StoreProductDetail|null>{
   if(!isUuid(id))return null;
   const r=await database().query(
-    `SELECT p.id,p.name,p.category,p.description,p.image_url,p.media,p.option_groups,v.id AS variant_id,v.color,v.storage_label,
+    `SELECT p.id,p.name,p.category,p.description,p.body,p.specs,p.image_url,p.media,p.option_groups,v.id AS variant_id,v.color,v.storage_label,
        v.option_values,v.image_url AS variant_image,v.price_uzs::text AS price,v.quantity>0 AS in_stock
      FROM products p JOIN variants v ON v.store_id=p.store_id AND v.product_id=p.id AND v.active
      WHERE p.store_id=$1 AND p.id=$2 AND p.published ORDER BY v.price_uzs,v.color,v.id LIMIT 1000`,[configuredStoreId(),id]);
@@ -80,7 +83,8 @@ export async function getProduct(id:string):Promise<StoreProductDetail|null>{
   const cover=variants.find(v=>v.inStock)?.image??variants[0].image??productImage;
   return {id:head.id,name:head.name,category:head.category,description:head.description,image:cover,tone:cover?tones[cover]??null:null,
     fromPrice:variants.reduce((m,v)=>BigInt(v.price)<BigInt(m)?v.price:m,variants[0].price),
-    inStock:variants.some(v=>v.inStock),variants:variants.length,groups,skus:variants,tones,media};
+    inStock:variants.some(v=>v.inStock),variants:variants.length,groups,skus:variants,tones,media,
+    body:validBody(head.body)?head.body:[],specs:validSpecs(head.specs)?head.specs:[]};
 }
 
 // The background colour along an image's edges, so a tile can extend the
@@ -145,7 +149,8 @@ export async function categorySummary(category:string):Promise<{count:number;fro
 export type ModelFamily={family:string;image:string|null;count:number};
 /**
  * The model families of one published category for the filter strip above its
- * catalog page. Families are ordered and pictured by their most expensive model.
+ * catalog page. Families follow the admin's position in the category, then the most expensive
+ * model, which also gives the family its picture.
  */
 export async function categoryFamilies(category:string):Promise<ModelFamily[]>{
   const r=await database().query(
@@ -154,7 +159,7 @@ export async function categoryFamilies(category:string):Promise<ModelFamily[]>{
        (array_agg(v.option_values ORDER BY v.price_uzs,v.id))[1] AS first_options
      FROM products p JOIN variants v ON v.store_id=p.store_id AND v.product_id=p.id AND v.active
      WHERE p.store_id=$1 AND p.published AND p.category=$2
-     GROUP BY p.id ORDER BY max(v.price_uzs) DESC,p.name,p.id LIMIT 200`,[configuredStoreId(),category]);
+     GROUP BY p.id ORDER BY p.position NULLS LAST,max(v.price_uzs) DESC,p.name,p.id LIMIT 200`,[configuredStoreId(),category]);
   const families=new Map<string,ModelFamily>();
   for(const row of r.rows){
     const family=productModel(row.model,row.name);

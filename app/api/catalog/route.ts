@@ -35,7 +35,7 @@ export async function GET(request:Request){
     const [page,categories]=await Promise.all([
       db.query(
         `WITH base AS (
-           SELECT p.*,CASE $5::text WHEN 'new' THEN -extract(epoch FROM p.created_at) WHEN 'price_asc' THEN fp.price WHEN 'price_desc' THEN -fp.price ELSE 0 END AS sort_key
+           SELECT p.*,CASE WHEN $5::text='new' AND $2::text IS NOT NULL AND p.position IS NOT NULL THEN p.position-1e12 ELSE CASE $5::text WHEN 'new' THEN -extract(epoch FROM p.created_at) WHEN 'price_asc' THEN fp.price WHEN 'price_desc' THEN -fp.price ELSE 0 END END AS sort_key
            FROM products p
            CROSS JOIN LATERAL (SELECT min(v.price_uzs) AS price FROM variants v
              WHERE v.store_id=p.store_id AND v.product_id=p.id AND v.active) fp
@@ -50,7 +50,7 @@ export async function GET(request:Request){
          ), matches AS (
            SELECT b.* FROM base b
            WHERE $4::uuid IS NULL OR (b.sort_key,b.name,b.id) > (
-             SELECT CASE $5::text WHEN 'new' THEN -extract(epoch FROM c.created_at) WHEN 'price_asc' THEN fp.price WHEN 'price_desc' THEN -fp.price ELSE 0 END,c.name,c.id
+             SELECT CASE WHEN $5::text='new' AND $2::text IS NOT NULL AND c.position IS NOT NULL THEN c.position-1e12 ELSE CASE $5::text WHEN 'new' THEN -extract(epoch FROM c.created_at) WHEN 'price_asc' THEN fp.price WHEN 'price_desc' THEN -fp.price ELSE 0 END END,c.name,c.id
              FROM products c CROSS JOIN LATERAL (SELECT min(v.price_uzs) AS price FROM variants v
                WHERE v.store_id=c.store_id AND v.product_id=c.id AND v.active) fp
              WHERE c.store_id=$1 AND c.id=$4 AND c.published)
