@@ -4,6 +4,7 @@ import {requireStoreRole} from "../../../../lib/server/auth";
 import {sameOrigin,smallJson,privateHeaders} from "../../../../lib/server/http";
 import {localMediaId} from "../../../../lib/server/catalog-media";
 import {bannerColumns,bannerVideoId,fromRow,parseBanner} from "../../../../lib/server/banner";
+import {bannerLinks} from "../../../../lib/server/banner-links";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
@@ -14,7 +15,8 @@ export async function GET(){
     const store=configuredStoreId();if(!await requireStoreRole(store,["owner","admin"]))return reply({error:"Ruxsat yo‘q"},403);
     const r=await database().query(`SELECT ${bannerColumns},revision,updated_at FROM store_banners WHERE store_id=$1`,[store]);
     const row=r.rows[0];
-    return reply({banner:row?{...fromRow(row),revision:row.revision,updatedAt:row.updated_at}:null,enabled:process.env.CATALOG_ADMIN_ENABLED==="true"});
+    const links=await bannerLinks(database(),store);
+    return reply({banner:row?{...fromRow(row),revision:row.revision,updatedAt:row.updated_at}:null,links,enabled:process.env.CATALOG_ADMIN_ENABLED==="true"});
   }catch{return reply({error:"Bannerni yuklab bo‘lmadi"},503);}
 }
 
@@ -31,6 +33,9 @@ export async function POST(request:Request){
     const c=await database().connect();
     try{
       await c.query("BEGIN");
+      // A button opens a page that exists on the site now: a fixed page, a category or a product.
+      const allowed=new Set((await bannerLinks(c,store)).map(l=>l.value));
+      if([banner.primaryHref,banner.secondaryHref].some(h=>h&&!allowed.has(h))){await c.query("ROLLBACK");return reply({error:"Tugma havolasi saytdagi mavjud sahifa, kategoriya yoki mahsulot bo‘lishi kerak"},400);}
       const media=banner.imageUrl?localMediaId(banner.imageUrl):null;
       if(media&&!(await c.query("SELECT 1 FROM catalog_media WHERE store_id=$1 AND id=$2",[store,media])).rowCount){await c.query("ROLLBACK");return reply({error:"Rasm ushbu katalogda topilmadi"},400);}
       const video=banner.videoUrl?bannerVideoId(banner.videoUrl):null;

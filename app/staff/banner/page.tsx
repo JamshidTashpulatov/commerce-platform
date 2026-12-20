@@ -11,13 +11,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { staffFetch } from "@/lib/staff-client";
-import { Segmented } from "@/components/admin/choice";
+import { Choice, Segmented, type ChoiceOption } from "@/components/admin/choice";
 
 type Form = { eyebrow: string; title: string; subtitle: string; imageUrl: string; videoUrl: string; primaryLabel: string; primaryHref: string; secondaryLabel: string; secondaryHref: string; published: boolean };
 type Saved = Omit<Form, "imageUrl" | "videoUrl"> & { imageUrl: string | null; videoUrl: string | null; revision: number; updatedAt: string };
-type Data = { banner: Saved | null; enabled: boolean };
+type Link = { value: string; label: string; group: string };
+type Data = { banner: Saved | null; links: Link[]; enabled: boolean };
 const savedForm = (d: Data): Form => (d.banner ? { eyebrow: d.banner.eyebrow, title: d.banner.title, subtitle: d.banner.subtitle, imageUrl: d.banner.imageUrl ?? "", videoUrl: d.banner.videoUrl ?? "", primaryLabel: d.banner.primaryLabel, primaryHref: d.banner.primaryHref, secondaryLabel: d.banner.secondaryLabel, secondaryHref: d.banner.secondaryHref, published: d.banner.published } : empty);
 const empty: Form = { eyebrow: "", title: "", subtitle: "", imageUrl: "", videoUrl: "", primaryLabel: "", primaryHref: "", secondaryLabel: "", secondaryHref: "", published: false };
+
+/** The site's pages for a button, plus a saved link that no longer exists, so the editor sees it and replaces it. */
+function linkOptions(links: Link[], current: string): ChoiceOption[] {
+  const options: ChoiceOption[] = [{ value: "", label: "Havolasiz", group: "Sahifalar" }, ...links];
+  if (current && !links.some(l => l.value === current)) options.push({ value: current, label: `${current} (topilmadi)`, group: "Eski havola", disabled: true });
+  return options;
+}
 
 export default function BannerAdmin() {
   const [data, setData] = useState<Data | null>(null);
@@ -147,15 +155,15 @@ export default function BannerAdmin() {
             </FormRow>
           </FormSection>
 
-          <FormSection title="Tugmalar" description="Ixtiyoriy. Havola “/” bilan boshlanadigan sayt sahifasi (masalan, /catalog?category=iPhone) yoki https manzil.">
+          <FormSection title="Tugmalar" description="Ixtiyoriy. Tugma saytdagi sahifa, kategoriya yoki mahsulotni ochadi: nomini yozib qidiring.">
             <Disclosure title={buttons.length ? "Tugmalarni o‘zgartirish" : "Tugma qo‘shish"} summary={buttons.join(", ")} defaultOpen={buttons.length > 0}>
               <FormRow>
                 <TextField label="Asosiy tugma">{id => <Input id={id} name="primaryLabel" maxLength={30} disabled={locked} placeholder="Batafsil" value={form.primaryLabel} onChange={e => set("primaryLabel", e.target.value)} />}</TextField>
-                <TextField label="Havola">{id => <Input id={id} name="primaryHref" maxLength={300} disabled={locked} placeholder="/products/…" value={form.primaryHref} onChange={e => set("primaryHref", e.target.value)} />}</TextField>
+                <TextField label="Havola">{id => <Choice id={id} name="primaryHref" search disabled={locked} options={linkOptions(data.links, form.primaryHref)} placeholder="Sahifa, kategoriya yoki mahsulot" searchPlaceholder="Masalan, iPhone 18" value={form.primaryHref} onValueChange={v => set("primaryHref", v)} />}</TextField>
               </FormRow>
               <FormRow>
                 <TextField label="Ikkinchi tugma">{id => <Input id={id} name="secondaryLabel" maxLength={30} disabled={locked} placeholder="Barcha iPhone" value={form.secondaryLabel} onChange={e => set("secondaryLabel", e.target.value)} />}</TextField>
-                <TextField label="Havola">{id => <Input id={id} name="secondaryHref" maxLength={300} disabled={locked} placeholder="/catalog?category=iPhone" value={form.secondaryHref} onChange={e => set("secondaryHref", e.target.value)} />}</TextField>
+                <TextField label="Havola">{id => <Choice id={id} name="secondaryHref" search disabled={locked} options={linkOptions(data.links, form.secondaryHref)} placeholder="Sahifa, kategoriya yoki mahsulot" searchPlaceholder="Masalan, iPhone 18" value={form.secondaryHref} onValueChange={v => set("secondaryHref", v)} />}</TextField>
               </FormRow>
             </Disclosure>
           </FormSection>
