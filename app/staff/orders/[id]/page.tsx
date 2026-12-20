@@ -148,7 +148,7 @@ export default function StaffOrderDetails() {
   const first = detail.items[0];
 
   // One status for the whole order. The three underlying fields stay in the data and appear as small facts.
-  const status = orderState(o, { settled: !!settled, contractActive: contract?.status === "active" });
+  const status = orderState({ ...o, payment_type: terms?.payment_type, contract_status: contract?.status });
 
   // The next thing to do, chosen from the order's state. Everything else stays reachable in its block.
   type Step = { label: string; done: boolean; action?: { label: string; run: () => void }; skip?: boolean };

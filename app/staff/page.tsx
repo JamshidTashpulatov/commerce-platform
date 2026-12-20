@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, EyeIcon, PencilIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { EmptyState, ErrorState, LoadingBlock, Money, PageHeader, RefreshButton, StatusBadge, TableFrame, formatStamp } from "@/components/admin/kit";
-import { orderState } from "@/components/admin/order-status";
+import { orderState, orderStateLabels } from "@/components/admin/order-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Segmented } from "@/components/admin/choice";
-import { requestLabels, staffFetch, type StaffOrder } from "@/lib/staff-client";
+import { Choice } from "@/components/admin/choice";
+import { SortHead, useSort } from "@/components/admin/sortable";
+import { staffFetch, type StaffOrder } from "@/lib/staff-client";
 import { cn } from "@/lib/utils";
 
 type Page = { items: StaffOrder[]; next: string | null };
@@ -23,6 +24,7 @@ export default function StaffInbox() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [period, setPeriod] = useState("");
   const [pages, setPages] = useState<string[]>([]);
   const [revision, setRevision] = useState(0);
   const cursor = pages[pages.length - 1];
@@ -32,7 +34,7 @@ export default function StaffInbox() {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    const params = new URLSearchParams({ q: query.trim(), status });
+    const params = new URLSearchParams({ q: query.trim(), status, period });
     if (cursor) params.set("after", cursor);
     const timer = setTimeout(
       () => {
@@ -51,10 +53,19 @@ export default function StaffInbox() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, status, cursor, revision]);
+  }, [query, status, period, cursor, revision]);
 
-  const orders = data?.items ?? [];
-  const filtered = !!query.trim() || !!status;
+  const loaded = data?.items ?? [];
+  // Sorting reorders the rows of the open page (up to 100); the server keeps newest first across pages.
+  const { rows: orders, sort, toggle } = useSort(loaded, {
+    number: o => o.number,
+    buyer: o => o.customer_name ?? o.website_reference,
+    product: o => o.product,
+    total: o => BigInt(o.total_uzs ?? "0"),
+    date: o => o.created_at,
+    state: o => orderState(o).label,
+  });
+  const filtered = !!query.trim() || !!status || !!period;
   const reload = () => setRevision(r => r + 1);
   // First load: skeleton. Later loads keep the current rows on screen (dimmed), so nothing jumps.
   const stale = loading && !!data;
@@ -75,29 +86,46 @@ export default function StaffInbox() {
           <Input
             type="search"
             name="q"
-            aria-label="Buyurtma raqami bo‘yicha qidirish"
-            placeholder="Buyurtma raqami"
+            aria-label="Buyurtma raqami yoki mijoz ismi bo‘yicha qidirish"
+            placeholder="Raqam yoki mijoz ismi"
             autoComplete="off"
             spellCheck={false}
-            className="pl-8 tabular-nums"
+            className="pl-8"
             value={query}
-            maxLength={36}
+            maxLength={80}
             onChange={e => {
               setPages([]);
-              setQuery(e.target.value.toLowerCase().replace(/[^0-9a-f-]/g, ""));
+              setQuery(e.target.value);
             }}
           />
         </div>
-        <Segmented
+        <Choice
           name="order-status"
-          aria-label="Holat bo‘yicha"
-          className="shrink-0 overflow-x-auto *:flex-none sm:w-auto"
-          value={status || "all"}
+          aria-label="Holat"
+          className="sm:w-44"
+          value={status}
           onValueChange={value => {
             setPages([]);
-            setStatus(value === "all" ? "" : value);
+            setStatus(value);
           }}
-          options={[{ value: "all", label: "Barchasi" }, ...Object.entries(requestLabels).map(([value, label]) => ({ value, label }))]}
+          options={[{ value: "", label: "Barcha holatlar" }, ...Object.entries(orderStateLabels).map(([value, label]) => ({ value, label }))]}
+        />
+        <Choice
+          name="order-period"
+          aria-label="Sana"
+          className="sm:w-44"
+          value={period}
+          onValueChange={value => {
+            setPages([]);
+            setPeriod(value);
+          }}
+          options={[
+            { value: "", label: "Barcha sanalar" },
+            { value: "today", label: "Bugun" },
+            { value: "7d", label: "Oxirgi 7 kun" },
+            { value: "30d", label: "Oxirgi 30 kun" },
+            { value: "month", label: "Shu oy" },
+          ]}
         />
       </div>
 
@@ -143,12 +171,24 @@ export default function StaffInbox() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-16">№</TableHead>
-                    <TableHead>Mijoz</TableHead>
-                    <TableHead>Mahsulot</TableHead>
-                    <TableHead className="text-right">Summa</TableHead>
-                    <TableHead>Sana</TableHead>
-                    <TableHead>Holat</TableHead>
+                    <SortHead k="number" sort={sort} onSort={toggle} className="w-16">
+                      №
+                    </SortHead>
+                    <SortHead k="buyer" sort={sort} onSort={toggle}>
+                      Mijoz
+                    </SortHead>
+                    <SortHead k="product" sort={sort} onSort={toggle}>
+                      Mahsulot
+                    </SortHead>
+                    <SortHead k="total" sort={sort} onSort={toggle} align="right" className="text-right">
+                      Summa
+                    </SortHead>
+                    <SortHead k="date" sort={sort} onSort={toggle}>
+                      Sana
+                    </SortHead>
+                    <SortHead k="state" sort={sort} onSort={toggle}>
+                      Holat
+                    </SortHead>
                     <TableHead className="w-20">
                       <span className="sr-only">Amallar</span>
                     </TableHead>
@@ -183,11 +223,11 @@ export default function StaffInbox() {
                         </TableCell>
                         <TableCell className="py-1 text-right">
                           {/* Both open the order: it is where payments, the buyer and the schedule are changed. */}
-                          <span className="inline-flex gap-0.5" onClick={e => e.stopPropagation()}>
-                            <Link href={href(o.id)} className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`№${o.number}: ko‘rish`} title="Ko‘rish">
+                          <span className="inline-flex gap-0.5">
+                            <Link href={href(o.id)} onClick={e => e.stopPropagation()} className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`№${o.number}: ko‘rish`} title="Ko‘rish">
                               <EyeIcon />
                             </Link>
-                            <Link href={href(o.id)} className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`№${o.number}: tahrirlash`} title="Tahrirlash">
+                            <Link href={href(o.id)} onClick={e => e.stopPropagation()} className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`№${o.number}: tahrirlash`} title="Tahrirlash">
                               <PencilIcon />
                             </Link>
                           </span>
