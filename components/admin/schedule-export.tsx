@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { FileTextIcon, ImageIcon } from "lucide-react";
 import { formatDay, formatSum } from "./kit";
 import { Button } from "@/components/ui/button";
 import { jpegToPdf } from "@/lib/ui/image-pdf";
@@ -122,13 +121,25 @@ export function ScheduleExport({ sheet }: { sheet: ScheduleSheet }) {
   return (
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="outline" disabled={busy} onClick={() => void run("png")}>
-        <ImageIcon data-icon="inline-start" />
+        <FileBadge label="PNG" className="text-sky-600" />
         Rasm
       </Button>
       <Button type="button" variant="outline" disabled={busy} onClick={() => void run("pdf")}>
-        <FileTextIcon data-icon="inline-start" />
+        <FileBadge label="PDF" className="text-red-600" />
         PDF
       </Button>
     </div>
+  );
+}
+
+// A small file glyph with its type on a coloured band, so the two downloads read apart at a glance.
+function FileBadge({ label, className }: { label: string; className: string }) {
+  return (
+    <svg data-icon="inline-start" viewBox="0 0 20 24" aria-hidden className={`size-5! shrink-0 ${className}`}>
+      <path d="M3 1.5h9.5L17.5 6.5V21a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 21V3A1.5 1.5 0 0 1 3 1.5Z" fill="white" stroke="currentColor" strokeOpacity=".45" />
+      <path d="M12.5 1.5V5a1.5 1.5 0 0 0 1.5 1.5h3.5" fill="none" stroke="currentColor" strokeOpacity=".45" />
+      <rect x="0" y="12" width="15" height="7.5" rx="1.5" fill="currentColor" />
+      <text x="7.5" y="17.6" textAnchor="middle" fontSize="5.6" fontWeight="700" fill="white" fontFamily="ui-sans-serif, system-ui">{label}</text>
+    </svg>
   );
 }
