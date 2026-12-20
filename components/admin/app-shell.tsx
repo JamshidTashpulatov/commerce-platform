@@ -216,10 +216,7 @@ export function AppShell({ role, children }: { role: StaffRole; children: ReactN
                     <span className="flex size-8 shrink-0 items-center justify-center">
                       <BrandMark className="size-7" />
                     </span>
-                    <span className="grid flex-1 text-left text-sm leading-tight">
-                      <span className="truncate font-semibold">{brandName}</span>
-                      <span className="truncate text-xs text-muted-foreground">Ish maydoni</span>
-                    </span>
+                    <span className="truncate text-sm font-semibold">{brandName}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>
