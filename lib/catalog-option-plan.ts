@@ -42,10 +42,10 @@ export function planOptionChange(next:OptionGroup[],variants:readonly PlanVarian
    const wanted=plan.assign?.[v.id]?.[g.name];
    if(current!==undefined&&g.values.some(x=>x.label===current))carried[g.name]=current;
    else if(wanted!==undefined)carried[g.name]=wanted;
-   // A new attribute: the first value unless the administrator chose another one. Only active
-   // variants get it: a switched-off one (an old "Standart" left from before the attributes) keeps
-   // what it had, or it would take a combination a real variant already holds.
-   else if(current===undefined&&active)carried[g.name]=g.values[0].label;
+   // A new attribute: the first value unless the administrator chose another one. Not for a
+   // switched-off variant with no values at all (an old "Standart" left from before the attributes):
+   // it keeps what it had, or it would take a combination a real variant already holds.
+   else if(current===undefined&&(active||Object.keys(v.option_values).length>0))carried[g.name]=g.values[0].label;
    else if(current===undefined)continue;
    else carried[g.name]=current;
   }
