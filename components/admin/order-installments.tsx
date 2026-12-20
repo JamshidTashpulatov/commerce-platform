@@ -24,7 +24,7 @@ type MonthlyReceipt = { id: string; payment_key: string | null; sequence_no: num
 type Data = { can_review: boolean; terms: { agreed_total_uzs: string; initial_due_uzs: string; payment_type: string; term_months: number | null } | null; initial_received_uzs: string; has_passport: boolean; customers_enabled?: boolean; contract: { id: string; status: string } | null; schedule: Row[]; receipts: MonthlyReceipt[] };
 const stateLabels: Record<string, string> = { paid: "To‘langan", overdue: "Kechikkan", pending: "Kutilmoqda" };
 
-export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0, plain, only, target, onDone, onBuyerChanged }: { onBuyerChanged?: () => void; plain?: boolean; version?: number; endpoint: string; cancelled: boolean; onChanged: () => void; only?: "pay" | "correct"; target?: string; onDone?: () => void }) {
+export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0, plain, only, target, onDone, onBuyerChanged, onPay, onCorrect }: { onBuyerChanged?: () => void; /** Open the payment or correction in the page's own dialog, in place of this one. */ onPay?: (id: string) => void; onCorrect?: (id: string) => void; plain?: boolean; version?: number; endpoint: string; cancelled: boolean; onChanged: () => void; only?: "pay" | "correct"; target?: string; onDone?: () => void }) {
   const methodLabel = useId();
   const url = endpoint + "/installments";
   const [data, setData] = useState<Data | null>(null);
@@ -361,6 +361,7 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
                            
                             disabled={busy}
                             onClick={() => {
+                              if (onPay) return onPay(r.id);
                               setSelected(r.id);
                               setAmount((BigInt(r.amount_uzs) - BigInt(r.paid_uzs)).toString());
                               setDialogError("");
@@ -422,6 +423,7 @@ export function OrderInstallments({ endpoint, cancelled, onChanged, version = 0,
                                  
                                   disabled={busy}
                                   onClick={() => {
+                                    if (onCorrect) return onCorrect(r.id);
                                     setDialogError("");
                                     setCorrecting(r);
                                   }}

@@ -1,10 +1,10 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EllipsisIcon } from "lucide-react";
 import { toast } from "sonner";
-import { BackLink, ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Figure, Figures, Notice, StatusBadge, TableFrame, errorText, formatDay, formatStamp, isAdminRole, useStaffRole } from "@/components/admin/kit";
+import { ActionDialog, BackLink, ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Figure, Figures, Notice, StatusBadge, TableFrame, errorText, formatDay, formatStamp, isAdminRole, useStaffRole } from "@/components/admin/kit";
 import { Block, HistoryBlock, InvestorsBlock, PaymentsBlock, ProgressLine } from "@/components/admin/order-blocks";
 import { OrderCapitalReturns } from "@/components/admin/order-capital-returns";
 import { CustomerRatingCard } from "@/components/admin/customer-rating";
@@ -17,7 +17,6 @@ import { OrderReviews } from "@/components/admin/order-reviews";
 import { OrderWebsite } from "@/components/admin/order-website";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { deliveryLabels, sourceLabels, staffFetch, type StaffItem, type StaffOrder } from "@/lib/staff-client";
@@ -28,19 +27,6 @@ type Detail = { order: StaffOrder; items: StaffItem[] };
 /** The one thing open in a dialog. Every action is a short dialog over the page, never a permanent section. */
 type Sheet = { kind: "customer" | "terms" | "receipt" | "funding" | "returns" | "schedule" } | { kind: "month"; id: string } | { kind: "correct"; of: "manual" | "month"; id: string } | null;
 
-
-function ActionDialog({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
-  return (
-    <Dialog open={open} onOpenChange={next => !next && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-2xl [&_[data-section-action]]:hidden">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        {children}
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export default function StaffOrderDetails() {
   const { id } = useParams<{ id: string }>();
@@ -420,7 +406,7 @@ export default function StaffOrderDetails() {
         <OrderCapitalReturns plain endpoint={endpoint} onChanged={refreshQuiet} version={version} />
       </ActionDialog>
       <ActionDialog open={sheet?.kind === "schedule"} title="Nasiya jadvali" onClose={close}>
-        <OrderInstallments plain endpoint={endpoint} cancelled={cancelled} onChanged={done} onBuyerChanged={refreshQuiet} />
+        <OrderInstallments plain endpoint={endpoint} cancelled={cancelled} onChanged={done} onBuyerChanged={refreshQuiet} onPay={id => setSheet({ kind: "month", id })} onCorrect={id => setSheet({ kind: "correct", of: "month", id })} />
       </ActionDialog>
       {sheet?.kind === "month" && <OrderInstallments only="pay" target={sheet.id} endpoint={endpoint} cancelled={cancelled} onChanged={refreshQuiet} onDone={close} />}
       {sheet?.kind === "correct" && sheet.of === "month" && <OrderInstallments only="correct" target={sheet.id} endpoint={endpoint} cancelled={cancelled} onChanged={refreshQuiet} onDone={close} />}
