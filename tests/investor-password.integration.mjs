@@ -42,6 +42,12 @@ test("an administrator issues an investor password; the investor signs in at /in
     const issued=await call(accounts,"POST",{action:"setPassword",accountId:investorId},admin.cookie);
     assert.equal(issued.status,201);
     const password=issued.data.password;
+    // The administrator sees the phone and password again later; nobody else does.
+    const shown=await call(accounts,"POST",{action:"credentials",accountId:investorId},admin.cookie);
+    assert.equal(shown.status,200);assert.equal(shown.data.phone,phone);assert.equal(shown.data.password,password);
+    assert.equal((await call(accounts,"POST",{action:"credentials",accountId:investorId},seller.cookie)).status,403);
+    const sealed=(await pool.query("SELECT password_cipher FROM investor_credentials WHERE account_id=$1",[investorId])).rows[0].password_cipher;
+    assert.ok(sealed&&!sealed.includes(password),"the password is stored sealed, not in clear");
     assert.match(password,/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
     const stored=(await pool.query("SELECT password_hash FROM investor_credentials WHERE account_id=$1",[investorId])).rows[0];
     assert.equal(stored.password_hash.toString("utf8").includes(password),false);
@@ -72,5 +78,19 @@ test("an administrator issues an investor password; the investor signs in at /in
     const third=await call(accounts,"POST",{action:"setPassword",accountId:investorId},admin.cookie);
     assert.equal((await login(phone,third.data.password)).status,200);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_events WHERE entity_id=$1 AND action='investor_password_set'",[investorId])).rows[0].n,3);
+    // The administrator changes the phone; the password stays and the old phone stops working.
+    const newPhone="+998"+String((Number(digits)+1)%1e9).padStart(9,"0");
+    assert.equal((await call(accounts,"POST",{action:"setSignInPhone",accountId:investorId,phone:newPhone},admin.cookie)).status,200);
+    assert.equal((await login(phone,third.data.password)).status,401);
+    const signedIn=await login(newPhone,third.data.password);
+    assert.equal(signedIn.status,200);
+    assert.equal((await call(accounts,"POST",{action:"credentials",accountId:investorId},admin.cookie)).data.phone,newPhone);
+    // The investor sees their own name and phone.
+    const cookie=signedIn.cookie;
+    const summary=await call("/api/investor/summary","GET",undefined,cookie);
+    assert.deepEqual(summary.data.profile,{name:"Parolli investor",phone:newPhone});
+    // A contract is shown only for an order this investor funds.
+    assert.equal((await call("/api/investor/orders/"+randomUUID()+"/contract","GET",undefined,cookie)).status,404);
+    assert.equal((await call("/api/investor/orders/"+randomUUID()+"/contract","GET",undefined,admin.cookie)).status,403);
   }finally{await pool.end();}
 });

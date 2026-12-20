@@ -36,7 +36,7 @@ const mark = (state?: string) => (state === "paid" ? "🟢" : state === "overdue
 type Op = { h: number; paint: (g: CanvasRenderingContext2D, y: number) => void };
 
 /** Draws the contract on a white canvas at print resolution, top to bottom. */
-function draw(c: ContractSheet) {
+export function drawContract(c: ContractSheet) {
   const months = c.rows.length;
   const sum = c.rows.reduce((a, r) => a + BigInt(r.amount_uzs), BigInt(0));
   const monthly = c.rows[0]?.amount_uzs ?? "0";
@@ -153,7 +153,7 @@ export function ScheduleExport({ load }: { load: () => Promise<ContractSheet> })
     setError("");
     try {
       const [sheet] = await Promise.all([load(), document.fonts?.ready]);
-      const canvas = draw(sheet);
+      const canvas = drawContract(sheet);
       if (kind === "png") save(await toBlob(canvas, "image/png"), sheet.file + ".png");
       else save(jpegToPdf(new Uint8Array(await (await toBlob(canvas, "image/jpeg")).arrayBuffer()), canvas.width, canvas.height), sheet.file + ".pdf");
     } catch (e) {
