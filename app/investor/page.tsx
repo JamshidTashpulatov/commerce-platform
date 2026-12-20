@@ -18,7 +18,7 @@ import { ContractView } from "@/components/investor-contract";
 const formatPhone = (p: string) => (/^\+998\d{9}$/.test(p) ? `${p.slice(0, 4)} ${p.slice(4, 6)} ${p.slice(6, 9)} ${p.slice(9, 11)} ${p.slice(11)}` : p);
 
 type Summary = { profile?: { name: string | null; phone: string | null }; received_profit_cents: string; company_share_cents: string; contributions_uzs: string; withdrawals_uzs: string; recorded_distributions_uzs: string; allocated_uzs: string; returned_uzs: string; outstanding_uzs: string; available_uzs: string; allocations: Allocation[] };
-type Allocation = Pick<StaffOrder, "source" | "request_status" | "sale_status"> & { order_id: string; number: number; amount_uzs: string; returned_uzs: string; outstanding_uzs: string; payment_type: string | null; contract_status: string | null; has_contract: boolean; created_at: string };
+type Allocation = Pick<StaffOrder, "source" | "request_status" | "sale_status"> & { order_id: string; number: number; amount_uzs: string; returned_uzs: string; outstanding_uzs: string; payment_type: string | null; contract_status: string | null; has_contract: boolean; profit_cents: string; created_at: string };
 const stateBadge = (a: Allocation) => {
   const s = orderState(a);
   return (
@@ -132,6 +132,7 @@ export default function InvestorPage() {
                             <TableHead className="text-right">Ajratilgan</TableHead>
                             <TableHead className="text-right">Qaytgan</TableHead>
                             <TableHead className="text-right">Aylanmada</TableHead>
+                            <TableHead className="text-right">Foyda</TableHead>
                             <TableHead className="w-0"><span className="sr-only">To‘lov jadvali</span></TableHead>
                           </TableRow>
                         </TableHeader>
@@ -153,6 +154,9 @@ export default function InvestorPage() {
                               </TableCell>
                               <TableCell className="text-right font-medium">
                                 <Money value={a.outstanding_uzs} />
+                              </TableCell>
+                              <TableCell className={a.profit_cents !== "0" ? "text-right font-medium text-success-foreground" : "text-right text-muted-foreground"}>
+                                <MoneyCents value={a.profit_cents} />
                               </TableCell>
                               <TableCell className="text-right">{a.has_contract && <ContractView orderId={a.order_id} number={a.number} />}</TableCell>
                             </TableRow>
@@ -176,7 +180,7 @@ export default function InvestorPage() {
                         value={<Money value={a.outstanding_uzs} />}
                         valueHint={
                           <>
-                            <Money value={a.amount_uzs} /> dan
+                            <Money value={a.amount_uzs} /> dan · foyda <MoneyCents value={a.profit_cents} />
                           </>
                         }
                       />
