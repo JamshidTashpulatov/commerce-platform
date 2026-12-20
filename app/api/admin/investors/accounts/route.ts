@@ -3,6 +3,7 @@ import {database,configuredStoreId} from "../../../../../lib/server/db";
 import {requireStoreRole} from "../../../../../lib/server/auth";
 import {isUuid,sameOrigin,smallJson,privateHeaders} from "../../../../../lib/server/http";
 import {adminPhone,sealSignInPhone,signInPhoneKeys} from "../../../../../lib/server/sign-in-phone";
+import {derivePassword,generatePassword,newSalt,normalizedPassword} from "../../../../../lib/server/password";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:privateHeaders});
 export async function POST(request:Request){
@@ -10,6 +11,7 @@ export async function POST(request:Request){
  const b=await smallJson(request);
  if(b?.action==="resetSignIn")return resetSignIn(b.accountId);
  if(b?.action==="setSignInPhone")return setSignInPhone(b.accountId,b.phone);
+ if(b?.action==="setPassword")return setPassword(b.accountId);
  const name=typeof b?.name==="string"?b.name.trim():"";
  // New accounts are created by phone. The Telegram ID form stays for accounts provisioned the old way.
  const byPhone=b?.phone!==undefined;
@@ -92,5 +94,34 @@ async function setSignInPhone(accountId:unknown,rawPhone:unknown){
  await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'investor_sign_in_phone_set','account',$3)",[store,member.account_id,accountId]);
  await c.query("COMMIT");return reply({saved:true},201);
  }catch{await c.query("ROLLBACK");return reply({error:"Telefon raqamni saqlab bo‘lmadi"},503);}finally{c.release();}
+ }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}
+}
+
+/**
+ * Issues a new generated password for an investor who has a sign-in phone, for the /investor page.
+ * The previous password is not needed and stops working; the investor's password sessions end.
+ * The password is returned once, to be passed on to the investor, and only its hash is kept.
+ */
+async function setPassword(accountId:unknown){
+ if(!isUuid(accountId))return reply({error:"Investor topilmadi"},400);
+ try{
+ const store=configuredStoreId();
+ const member=await requireStoreRole(store,["owner","admin"]);if(!member)return reply({error:"Ruxsat yo‘q"},403);
+ const password=generatePassword();const salt=newSalt();const hash=await derivePassword(normalizedPassword(password),salt);
+ const c=await database().connect();
+ try{
+ await c.query("BEGIN");
+ const row=await c.query(`SELECT m.account_id,p.account_id AS has_phone FROM memberships m
+  LEFT JOIN account_sign_in_phones p ON p.store_id=m.store_id AND p.account_id=m.account_id
+  WHERE m.store_id=$1 AND m.account_id=$2 AND m.role='investor' FOR UPDATE OF m`,[store,accountId]);
+ if(!row.rowCount){await c.query("ROLLBACK");return reply({error:"Investor topilmadi"},404);}
+ if(!row.rows[0].has_phone){await c.query("ROLLBACK");return reply({error:"Avval investorga telefon raqam kiriting."},409);}
+ await c.query(`INSERT INTO investor_credentials(store_id,account_id,salt,password_hash,set_by) VALUES($1,$2,$3,$4,$5)
+  ON CONFLICT(store_id,account_id) DO UPDATE SET salt=EXCLUDED.salt,password_hash=EXCLUDED.password_hash,attempts=0,window_start=now(),set_by=EXCLUDED.set_by,set_at=now()`,
+  [store,accountId,salt,hash,member.account_id]);
+ await c.query("UPDATE sessions SET revoked_at=now() WHERE account_id=$1 AND password_store_id=$2 AND revoked_at IS NULL",[accountId,store]);
+ await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'investor_password_set','account',$3)",[store,member.account_id,accountId]);
+ await c.query("COMMIT");return reply({password},201);
+ }catch{await c.query("ROLLBACK");return reply({error:"Parolni saqlab bo‘lmadi"},503);}finally{c.release();}
  }catch{return reply({error:"Xizmat vaqtincha ishlamayapti"},503);}
 }

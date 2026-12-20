@@ -13,7 +13,7 @@ type Payments = {
   manual_received_uzs: string;
   has_schedule: boolean;
 };
-type Funding = { principal: string | null; allocations: { amount_uzs: string }[]; enabled: boolean; can_assign?: boolean };
+type Funding = { debt?: { value: boolean; settled: boolean; available: boolean }; principal: string | null; allocations: { amount_uzs: string }[]; enabled: boolean; can_assign?: boolean; mode?: { website: boolean; value: "investors" | "private" | null; changeable: boolean } };
 type Installments = {
   can_review: boolean;
   contract: { status: string } | null;

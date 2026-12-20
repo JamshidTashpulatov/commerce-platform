@@ -5,11 +5,17 @@ import { toast } from "sonner";
 import { ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Notice, RefreshButton, Section, SummaryList, errorText } from "./kit";
 import { InvestorAllocator } from "./investor-allocator";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { staffFetch } from "@/lib/staff-client";
 
-type Data = { principal: string | null; allocations: { account_id: string; amount_uzs: string }[]; investors: { account_id: string; name: string; available_for_order_uzs: string }[]; enabled: boolean; can_assign?: boolean };
+type Data = { debt?: { value: boolean; settled: boolean; available: boolean }; principal: string | null; allocations: { account_id: string; amount_uzs: string }[]; investors: { account_id: string; name: string; available_for_order_uzs: string }[]; enabled: boolean; can_assign?: boolean };
 
-export function OrderFunding({ endpoint, locked, version = 0, plain, onChanged, cash }: { cash?: boolean; onChanged?: () => void; plain?: boolean; version?: number; endpoint: string; locked: boolean }) {
+/**
+ * `reallocate`: the Qarzlar page's "Investorlarga taqsimlash", which assigns investors to a debt
+ * order after its sale. Elsewhere an instalment order may be marked "Qarzga" instead.
+ */
+export function OrderFunding({ endpoint, locked, version = 0, plain, onChanged, cash, reallocate }: { cash?: boolean; onChanged?: () => void; plain?: boolean; version?: number; endpoint: string; locked: boolean; reallocate?: boolean }) {
   const url = endpoint + "/funding";
   const [data, setData] = useState<Data | null>(null);
   const [entries, setEntries] = useState<Record<string, string>>({});
@@ -41,7 +47,25 @@ export function OrderFunding({ endpoint, locked, version = 0, plain, onChanged, 
   const sum = Object.values(entries).reduce((s, v) => s + BigInt(v || "0"), BigInt(0));
   const principal = BigInt(data?.principal ?? "0");
   const canAssign = data?.can_assign !== false;
-  const editable = !!data?.enabled && !!data.principal && !locked && !busy && !loading && canAssign;
+  const onDebt = !reallocate && !!data?.debt?.value;
+  const editable = !!data?.enabled && !!data.principal && !locked && !busy && !loading && canAssign && !onDebt;
+  const [debtBusy, setDebtBusy] = useState(false);
+  async function setDebt(debt: boolean) {
+    if (debtBusy) return;
+    setDebtBusy(true);
+    setError("");
+    try {
+      await staffFetch(url, "PATCH", { debt });
+      if (debt) setEntries({});
+      await load();
+      toast.success(debt ? "Buyurtma qarzga belgilandi. U «Qarzlar» sahifasida turadi." : "«Qarzga» belgisi olib tashlandi.");
+      onChanged?.();
+    } catch (e) {
+      setError(errorText(e, "Saqlash imkoni bo‘lmadi"));
+    } finally {
+      setDebtBusy(false);
+    }
+  }
   const overInvestor = (id: string) => {
     const n = BigInt(entries[id] || "0");
     return n > BigInt(0) && !data?.investors.some(i => i.account_id === id && n <= BigInt(i.available_for_order_uzs));
@@ -49,7 +73,8 @@ export function OrderFunding({ endpoint, locked, version = 0, plain, onChanged, 
   const chosen = Object.values(entries).filter(v => BigInt(v || "0") > BigInt(0)).length;
   // Funding covers the full cost exactly; saving an empty selection clears it.
   const exact = sum === principal || chosen === 0;
-  const valid = exact && Object.keys(entries).every(id => !overInvestor(id)) && chosen <= 20;
+  // Settling a debt needs investors; elsewhere an empty selection clears the funding.
+  const valid = exact && Object.keys(entries).every(id => !overInvestor(id)) && chosen <= 20 && (!reallocate || chosen > 0);
   const allocations = () =>
     Object.entries(entries)
       .filter(([, v]) => BigInt(v || "0") > BigInt(0))
@@ -61,10 +86,11 @@ export function OrderFunding({ endpoint, locked, version = 0, plain, onChanged, 
     setBusy(true);
     setError("");
     try {
-      await staffFetch(url, "PUT", { allocations: allocations() });
+      const r = await staffFetch<{ warning?: string | null }>(url, "PUT", { allocations: allocations() });
       setConfirm(false);
       await load();
-      toast.success("Moliyalashtirish saqlandi.");
+      toast.success(reallocate ? "Qarz investorlarga taqsimlandi." : "Moliyalashtirish saqlandi.");
+      if (r.warning) toast.warning(r.warning);
       onChanged?.();
     } catch (e) {
       setConfirm(false);
@@ -88,6 +114,15 @@ export function OrderFunding({ endpoint, locked, version = 0, plain, onChanged, 
           <>
             {!data.enabled && <Notice>Moliyalashtirish moduli server sozlamalarida o‘chirilgan.</Notice>}
             {locked && <Notice>Sotilgan yoki bekor qilingan buyurtmada taqsimot tahrirlanmaydi.</Notice>}
+            {canAssign && !reallocate && (data.debt?.available || data.debt?.value) && (
+              <Field orientation="horizontal">
+                <Checkbox id="funding-debt" checked={!!data.debt?.value} disabled={debtBusy || !data.enabled} onCheckedChange={v => void setDebt(v === true)} />
+                <FieldContent>
+                  <FieldLabel htmlFor="funding-debt">Qarzga</FieldLabel>
+                  <FieldDescription>Investorlar hozir belgilanmaydi. Boshlang‘ich va oylik to‘lovlar kutib turadi; investorlarda pul paydo bo‘lgach, «Qarzlar» sahifasida ularga taqsimlanadi.</FieldDescription>
+                </FieldContent>
+              </Field>
+            )}
             {canAssign ? (
               <InvestorAllocator investors={data.investors} principal={principal} entries={entries} onChange={setEntries} disabled={!editable} />
             ) : (
@@ -100,15 +135,15 @@ export function OrderFunding({ endpoint, locked, version = 0, plain, onChanged, 
             <InlineError message={error} />
             {data.investors.length > 0 && !locked && canAssign && (
               <Button type="button" className="self-start" disabled={!editable || !valid} onClick={() => setConfirm(true)}>
-                Taqsimotni saqlash
+                {reallocate ? "Investorlarga taqsimlash" : "Taqsimotni saqlash"}
               </Button>
             )}
-            <p className="max-w-prose text-xs text-pretty text-muted-foreground">
+            {!reallocate && <p className="max-w-prose text-xs text-pretty text-muted-foreground">
               {cash
                 ? "Naqd sotuvda investorga kapital va foyda qanday qaytarilishi hali tasdiqlanmagan. Biriktirilgan kapital sotuvdan keyin aylanmada qoladi."
                 : "Oylik tushumda kapital va foyda investorlarning shu buyurtmadagi ulushi bo‘yicha avtomatik hisoblanadi. Boshlang‘ich to‘lov qaytimini administrator tasdiqlaydi."}
-            </p>
-            <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Taqsimotni saqlaysizmi?" description="Ajratilgan summa investorlarning bo‘sh kapitalidan band qilinadi." confirmLabel="Saqlash" busy={busy} disabled={!valid} onConfirm={() => void save()}>
+            </p>}
+            <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={reallocate ? "Qarzni investorlarga taqsimlaysizmi?" : "Taqsimotni saqlaysizmi?"} description={reallocate ? "Ajratilgan summa investorlarning bo‘sh kapitalidan band qilinadi. Shu paytgacha tushgan boshlang‘ich va oylik to‘lovlar ularning ulushiga qarab taqsimlanadi. Bu amalni qaytarib bo‘lmaydi." : "Ajratilgan summa investorlarning bo‘sh kapitalidan band qilinadi."} confirmLabel={reallocate ? "Taqsimlash" : "Saqlash"} busy={busy} disabled={!valid} onConfirm={() => void save()}>
               <SummaryList rows={[...data.investors.filter(i => BigInt(entries[i.account_id] || "0") > BigInt(0)).map(i => [i.name, <Money key={i.account_id} value={entries[i.account_id]} />] as [string, React.ReactNode]), ["Jami", <Money key="sum" value={sum} />]]} />
             </ConfirmDialog>
           </>

@@ -4,7 +4,11 @@ import { cumulativeMonthlyShares } from "../monthly-allocation";
 import { initialReturnIsProportional } from "../initial-return";
 
 // Caller holds the order lock for the entire receipt transaction.
-export async function postMonthlyAllocation(c: PoolClient, store: string, order: string, receipt: string, amount: bigint) {
+/**
+ * `receivedThrough` is for catching up older receipts in order (a debt order settled later): the total
+ * of the order's live receipts up to and including this one. Left out, every live receipt counts.
+ */
+export async function postMonthlyAllocation(c: PoolClient, store: string, order: string, receipt: string, amount: bigint, receivedThrough?: bigint) {
   const terms = (await c.query(
     "SELECT financed_principal_uzs,markup_uzs,cost_uzs FROM order_payment_terms WHERE store_id=$1 AND order_id=$2",
     [store,order]
@@ -33,7 +37,7 @@ export async function postMonthlyAllocation(c: PoolClient, store: string, order:
     JOIN installment_contracts k ON k.store_id=s.store_id AND k.id=s.contract_id
     WHERE k.store_id=$1 AND k.order_id=$2 AND NOT EXISTS
       (SELECT 1 FROM installment_receipt_reversals v WHERE v.store_id=r.store_id AND v.receipt_id=r.id)`,[store,order]);
-  if (BigInt(received.rows[0].total)!==prior+amount) return "Oldingi oylik tushumlar taqsimotini solishtiring";
+  if ((receivedThrough ?? BigInt(received.rows[0].total))!==prior+amount) return "Oldingi oylik tushumlar taqsimotini solishtiring";
   const targets = cumulativeMonthlyShares(prior+amount,principal,BigInt(terms.markup_uzs),shares);
   for (const [i,target] of targets.entries()) {
     await c.query(`INSERT INTO investor_monthly_allocations

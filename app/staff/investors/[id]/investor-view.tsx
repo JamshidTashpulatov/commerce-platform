@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { CapitalCaveat } from "@/components/admin/capital-caveat";
 import { CapitalEntryDialog } from "@/components/admin/investor-capital-entry";
 import { InvestorReport } from "@/components/admin/investor-report";
-import { BackLink, ConfirmDialog, DetailList, ErrorState, Figure, Figures, InlineError, LoadingBlock, Money, Section, StatusBadge, SubmitButton, TextField, errorText } from "@/components/admin/kit";
+import { ActionDialog, BackLink, ConfirmDialog, DetailList, ErrorState, Figure, Figures, InlineError, LoadingBlock, Money, Section, StatusBadge, SubmitButton, TextField, errorText } from "@/components/admin/kit";
 import { Button } from "@/components/ui/button";
 import { staffFetch } from "@/lib/staff-client";
 import { toneFor } from "@/lib/ui/status-tone";
@@ -136,6 +136,37 @@ function SignInSection({ investor, onChanged }: { investor: InvestorBalance; onC
   const phoneDigits = localPhoneDigits(phone);
   const needsPhone = !investor.by_phone && investor.sign_in === "none";
   const canReset = investor.by_phone && investor.sign_in === "linked";
+  const [confirmPassword, setConfirmPassword] = useState(false);
+  const [issuing, setIssuing] = useState(false);
+  const [issued, setIssued] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // The system makes the password; the administrator only passes it on. A new one replaces the old one.
+  async function issuePassword() {
+    if (issuing) return;
+    setIssuing(true);
+    setError("");
+    try {
+      const r = await staffFetch<{ password: string }>("/api/admin/investors/accounts", "POST", { action: "setPassword", accountId: investor.account_id });
+      setIssued(r.password);
+      setCopied(false);
+      await onChanged();
+    } catch (e) {
+      setError(errorText(e, "Parol yaratib bo‘lmadi"));
+    } finally {
+      setConfirmPassword(false);
+      setIssuing(false);
+    }
+  }
+  async function copyIssued() {
+    if (!issued) return;
+    try {
+      await navigator.clipboard.writeText(`Kirish: ${location.origin}/investor\nParol: ${issued}`);
+      setCopied(true);
+    } catch {
+      toast.error("Nusxa olib bo‘lmadi. Parolni qo‘lda yozib oling.");
+    }
+  }
 
   async function resetSignIn() {
     if (resetting) return;
@@ -168,9 +199,26 @@ function SignInSection({ investor, onChanged }: { investor: InvestorBalance; onC
     }
   }
 
-  if (!needsPhone && !canReset && !error) return null;
   return (
-    <Section title="Kirish" description={needsPhone ? "Bu investor hali kira olmaydi. Raqam qo‘shilgach, u mini ilovada uni Telegram orqali tasdiqlaydi." : "Investor Telegram mini ilovasi orqali kiradi."}>
+    <Section
+      title="Kirish"
+      description={
+        needsPhone
+          ? "Bu investor hali kira olmaydi. Avval telefon raqam kiriting."
+          : "Investor Telegram mini ilovasi orqali yoki /investor sahifasida telefon raqami va parol bilan kiradi."
+      }
+    >
+      {investor.by_phone && (
+        <div className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-sm">
+            <p className="font-medium">Parol</p>
+            <p className="text-muted-foreground">{investor.has_password ? "Berilgan. Yangisi eskisini bekor qiladi." : "Hali berilmagan."}</p>
+          </div>
+          <Button type="button" variant="outline" className="shrink-0" disabled={issuing} onClick={() => (investor.has_password ? setConfirmPassword(true) : void issuePassword())}>
+            {investor.has_password ? "Yangi parol yaratish" : "Parol yaratish"}
+          </Button>
+        </div>
+      )}
       {needsPhone && (
         <form
           className="flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -193,6 +241,26 @@ function SignInSection({ investor, onChanged }: { investor: InvestorBalance; onC
         </Button>
       )}
       <InlineError message={error} />
+      <ConfirmDialog open={confirmPassword} onOpenChange={setConfirmPassword} title="Yangi parol yaratasizmi?" description="Eski parol ishlamay qoladi va investor parol bilan ochgan sessiyalari yopiladi. Kapital va hisobotlar o‘zgarmaydi." confirmLabel="Yangi parol yaratish" busy={issuing} onConfirm={() => void issuePassword()} />
+      <ActionDialog open={!!issued} title="Investor paroli" onClose={() => setIssued(null)}>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-pretty text-muted-foreground">Parol faqat hozir ko‘rsatiladi. Uni investorga yuboring: u /investor sahifasida telefon raqami va shu parol bilan kiradi.</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl border p-4 text-sm">
+            <dt className="text-muted-foreground">Telefon</dt>
+            <dd className="font-medium tabular-nums">{investor.phone_masked ?? "—"}</dd>
+            <dt className="text-muted-foreground">Parol</dt>
+            <dd className="font-mono text-base font-semibold tracking-wide select-all">{issued}</dd>
+          </dl>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button type="button" onClick={() => void copyIssued()}>
+              {copied ? "Nusxa olindi" : "Nusxa olish"}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setIssued(null)}>
+              Yopish
+            </Button>
+          </div>
+        </div>
+      </ActionDialog>
       <ConfirmDialog open={confirmReset} onOpenChange={setConfirmReset} title="Kirishni qayta sozlaysizmi?" description="Ulangan Telegram hisobi uziladi va investorning ochiq sessiyalari yopiladi. U mini ilovaga kirganda telefon raqamini qaytadan tasdiqlaydi. Kapital va hisobotlar o‘zgarmaydi." confirmLabel="Qayta sozlash" destructive busy={resetting} onConfirm={() => void resetSignIn()} />
     </Section>
   );

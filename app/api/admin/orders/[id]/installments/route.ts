@@ -55,7 +55,7 @@ export async function POST(request:Request,{params}:Ctx){
  try{
  await c.query("BEGIN");
  const fail=async(error:string,status=409)=>{await c.query("ROLLBACK");return reply({error},status);};
- const o=await c.query("SELECT request_status,sale_status,customer_record_id FROM orders WHERE store_id=$1 AND id=$2 FOR UPDATE",[store,id]);
+ const o=await c.query("SELECT request_status,sale_status,customer_record_id,funding_mode,on_debt,debt_settled_at FROM orders WHERE store_id=$1 AND id=$2 FOR UPDATE",[store,id]);
  if(!o.rowCount)return await fail("Buyurtma topilmadi",404);
  if(o.rows[0].request_status==="cancelled")return await fail("Buyurtma bekor qilingan");
  const contract=await c.query("SELECT id,status FROM installment_contracts WHERE store_id=$1 AND order_id=$2",[store,id]);
@@ -106,7 +106,10 @@ export async function POST(request:Request,{params}:Ctx){
    [store,id,result.rows[0].id]);
  }
  // Principal and profit come from the cumulative formula, row after row, so the payment's total split is the same as for one receipt.
- const postingError=await postMonthlyAllocation(c,store,id,result.rows[0].id,part.amount);
+ // A private order has no investors: the payment only goes to the private cash book.
+ // Private orders never post; an open debt posts later, when its investors are assigned (lib/server/debt.ts).
+ const waits=o.rows[0].funding_mode==="private"||(o.rows[0].on_debt&&!o.rows[0].debt_settled_at);
+ const postingError=waits?null:await postMonthlyAllocation(c,store,id,result.rows[0].id,part.amount);
  if(postingError)return await fail(postingError);
  }
  // The profit part of the payment is distributed at once (funds, investors by tariff, founders).

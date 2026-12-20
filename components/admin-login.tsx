@@ -94,7 +94,7 @@ export function AdminLogin({ activate = false, change = false }: { activate?: bo
 
 // A password field with a show/hide toggle. The toggle is a plain button that
 // never submits and is skipped by Tab, so the form's tab order stays email → password → submit.
-function PasswordInput(props: Omit<ComponentProps<"input">, "type">) {
+export function PasswordInput(props: Omit<ComponentProps<"input">, "type">) {
   const [shown, setShown] = useState(false);
   return (
     <InputGroup>

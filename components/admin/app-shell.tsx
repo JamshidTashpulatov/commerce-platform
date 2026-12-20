@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { Fragment, useState, type ReactNode } from "react";
 import {
   BanknoteIcon,
+  WalletIcon,
+  ReceiptTextIcon,
   BoxesIcon,
   ChevronsUpDownIcon,
   HandCoinsIcon,
@@ -80,6 +82,8 @@ const groups: NavGroup[] = [
       { href: "/staff/investors", label: "Investorlar", icon: HandCoinsIcon },
       { href: "/staff/finance", label: "Fond hisoboti", icon: LandmarkIcon },
       { href: "/staff/cashbook", label: "Kassa", icon: BanknoteIcon },
+      { href: "/staff/private-cashbook", label: "Xususiy kassa", icon: WalletIcon },
+      { href: "/staff/debts", label: "Qarzlar", icon: ReceiptTextIcon },
     ],
   },
 ];

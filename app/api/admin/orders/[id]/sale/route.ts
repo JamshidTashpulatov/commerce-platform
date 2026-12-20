@@ -16,10 +16,12 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
   const c=await database().connect();
   try{
    await c.query("BEGIN");
-   const order=await c.query("SELECT revision,sale_status,request_status FROM orders WHERE store_id=$1 AND id=$2 FOR UPDATE",[storeId,id]);
+   const order=await c.query("SELECT revision,sale_status,request_status,source,funding_mode FROM orders WHERE store_id=$1 AND id=$2 FOR UPDATE",[storeId,id]);
    if(!order.rows.length){await c.query("ROLLBACK");return response({error:"Buyurtma topilmadi"},404);}
    const o=order.rows[0];
    if(o.sale_status!=="not_sold"||o.request_status==="cancelled"||o.revision!==body.revision){await c.query("ROLLBACK");return response({error:"Holat o‘zgargan. Buyurtmani yangilang."},409);}
+   // A website order goes either to the investors or to the private cash book; staff choose before the sale.
+   if(o.source==="website"&&!o.funding_mode&&process.env.INVESTOR_FUNDING_ENABLED==="true"){await c.query("ROLLBACK");return response({error:"Avval hisobni tanlang: Xususiy yoki Investorlar"},409);}
    const items=await c.query("SELECT variant_id,quantity FROM order_items WHERE store_id=$1 AND order_id=$2 ORDER BY variant_id",[storeId,id]);
    if(!items.rows.length){await c.query("ROLLBACK");return response({error:"Buyurtma bo‘sh"},409);}
    for(const item of items.rows){

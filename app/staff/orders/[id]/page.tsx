@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EllipsisIcon } from "lucide-react";
@@ -10,6 +11,7 @@ import { OrderCapitalReturns } from "@/components/admin/order-capital-returns";
 import { CustomerRatingCard } from "@/components/admin/customer-rating";
 import { OrderCustomer, customersOffText } from "@/components/admin/order-customer";
 import { OrderFunding } from "@/components/admin/order-funding";
+import { OrderFundingMode, fundingModeHints } from "@/components/admin/order-funding-mode";
 import { OrderInstallments } from "@/components/admin/order-installments";
 import { ScheduleExport } from "@/components/admin/schedule-export";
 import { loadContract } from "@/components/admin/contract";
@@ -27,7 +29,7 @@ import { toneFor } from "@/lib/ui/status-tone";
 
 type Detail = { order: StaffOrder; items: StaffItem[] };
 /** The one thing open in a dialog. Every action is a short dialog over the page, never a permanent section. */
-type Sheet = { kind: "customer" | "terms" | "receipt" | "funding" | "returns" | "schedule" } | { kind: "month"; id: string } | { kind: "correct"; of: "manual" | "month"; id: string } | null;
+type Sheet = { kind: "customer" | "terms" | "receipt" | "funding" | "mode" | "returns" | "schedule" } | { kind: "month"; id: string } | { kind: "correct"; of: "manual" | "month"; id: string } | null;
 
 
 export default function StaffOrderDetails() {
@@ -145,6 +147,12 @@ export default function StaffOrderDetails() {
   const correctionPending = !!p.returns?.correction;
   const canPostReturns = installment && !!p.returns?.canPost && sold && fundingDone && (unposted > 0 || correctionPending);
   const website = p.website?.checkout ?? null;
+  // A website order is paid for privately or by the investors; the administrator chooses before the sale.
+  const mode = p.funding?.enabled && p.funding.mode?.website ? p.funding.mode : null;
+  const privateOrder = mode?.value === "private";
+  const modeMissing = !!mode && !mode.value;
+  // "Qarzga": sold before any investor pays; investors are assigned later on the Qarzlar page.
+  const openDebt = !!p.funding?.debt?.value;
   const first = detail.items[0];
 
   // One status for the whole order. The three underlying fields stay in the data and appear as small facts.
@@ -156,8 +164,9 @@ export default function StaffOrderDetails() {
     { label: "Xaridor", done: !!linked, skip: !p.customer || !p.customer.enabled, action: { label: "Xaridorni biriktirish", run: () => setSheet({ kind: "customer" }) } },
     { label: "Shartlar", done: !!terms, action: { label: "To‘lov shartlari", run: () => setSheet({ kind: "terms" }) } },
     { label: installment ? "Boshlang‘ich to‘lov" : "To‘lov", done: firstPaid, skip: noInitial, action: { label: "To‘lov qo‘shish", run: () => setSheet({ kind: "receipt" }) } },
+    { label: "Hisob", done: !modeMissing, skip: !mode, action: admin && mode?.changeable ? { label: "Hisobni tanlash", run: () => setSheet({ kind: "mode" }) } : undefined },
     // Only the administrator assigns investors, so a seller's next action moves on.
-    { label: "Investorlar", done: fundingDone, skip: principal === null || !p.funding?.enabled, action: admin && !sold ? { label: "Investorlarni biriktirish", run: () => setSheet({ kind: "funding" }) } : undefined },
+    { label: openDebt ? "Investorlar (qarzga)" : "Investorlar", done: fundingDone || openDebt, skip: principal === null || !p.funding?.enabled || privateOrder || (modeMissing && !openDebt), action: admin && !sold ? { label: "Investorlarni biriktirish", run: () => setSheet({ kind: "funding" }) } : undefined },
     { label: "Sotuv", done: sold, action: { label: "Sotuvni tasdiqlash", run: () => setConfirmSale(true) } },
     { label: "Jadval", done: !!contract, skip: !installment, action: { label: "Nasiya jadvalini yaratish", run: () => setSheet({ kind: "schedule" }) } },
     { label: "Oylik to‘lovlar", done: contract?.status === "settled", skip: !installment, action: nextMonth ? { label: "To‘lov qo‘shish", run: () => setSheet({ kind: "month", id: nextMonth.id }) } : undefined },
@@ -313,7 +322,29 @@ export default function StaffOrderDetails() {
         </Block>
       )}
 
-      {terms && principal !== null && p.funding?.enabled && (
+      {mode && (
+        <Block
+          title="Hisob"
+          action={
+            admin && mode.changeable && !cancelled ? (
+              <Button type="button" variant="outline" onClick={() => setSheet({ kind: "mode" })}>
+                {mode.value ? "O‘zgartirish" : "Tanlash"}
+              </Button>
+            ) : undefined
+          }
+        >
+          {mode.value ? (
+            <div className="flex flex-col gap-1 rounded-xl border p-4 text-sm">
+              <span className="font-medium">{mode.value === "private" ? "Xususiy kassa" : "Investorlar"}</span>
+              <span className="text-pretty text-muted-foreground">{fundingModeHints[mode.value]}</span>
+            </div>
+          ) : (
+            <Notice tone="warning">Hisob tanlanmagan. Sotuvdan oldin «Xususiy» yoki «Investorlar»ni tanlang.</Notice>
+          )}
+        </Block>
+      )}
+
+      {terms && principal !== null && p.funding?.enabled && !privateOrder && (!modeMissing || openDebt) && (
         <Block
           title="Investorlar"
           action={
@@ -333,7 +364,17 @@ export default function StaffOrderDetails() {
             ) : undefined
           }
         >
-          <InvestorsBlock data={p.investors} />
+          {openDebt ? (
+            <Notice>
+              Buyurtma qarzga belgilangan. To‘lovlar investorlarga taqsimlanmay turadi; investorlarni{" "}
+              <Link href="/staff/debts" className="font-medium underline underline-offset-4">
+                Qarzlar
+              </Link>{" "}
+              sahifasida biriktirasiz.
+            </Notice>
+          ) : (
+            <InvestorsBlock data={p.investors} />
+          )}
         </Block>
       )}
 
@@ -392,6 +433,9 @@ export default function StaffOrderDetails() {
       <ActionDialog open={sheet?.kind === "funding"} title="Investorlar" onClose={close}>
         <OrderFunding plain endpoint={endpoint} locked={sold || cancelled} cash={!installment} onChanged={done} />
       </ActionDialog>
+      <ActionDialog open={sheet?.kind === "mode"} title="Hisob" onClose={close}>
+        <OrderFundingMode endpoint={endpoint} value={mode?.value ?? null} onSaved={done} />
+      </ActionDialog>
       <ActionDialog open={sheet?.kind === "returns"} title="Kapital qaytimi" onClose={close}>
         <OrderCapitalReturns plain endpoint={endpoint} onChanged={refreshQuiet} version={version} />
       </ActionDialog>
@@ -403,7 +447,8 @@ export default function StaffOrderDetails() {
       {sheet?.kind === "correct" && sheet.of === "manual" && <OrderPayments part="correct" target={sheet.id} endpoint={endpoint} cancelled={cancelled} onChanged={refreshQuiet} onDone={close} />}
 
       <ConfirmDialog open={confirmSale} onOpenChange={setConfirmSale} title="Sotuvni tasdiqlaysizmi?" description="Mahsulot ombordan chiqariladi. Bu amalni bekor qilib bo‘lmaydi." confirmLabel="Sotuvni tasdiqlash" busy={busy} onConfirm={() => void mutate("POST", endpoint + "/sale", {}, "Sotuv tasdiqlandi.")}>
-        {principal !== null && !fundingDone && <Notice tone="warning">Investorlar biriktirilmagan. Sotuvdan keyin ularni biriktirib bo‘lmaydi.</Notice>}
+        {modeMissing && <Notice tone="warning">Hisob tanlanmagan: avval «Xususiy» yoki «Investorlar»ni tanlang.</Notice>}
+        {principal !== null && !fundingDone && !openDebt && !privateOrder && !modeMissing && <Notice tone="warning">Investorlar biriktirilmagan. Sotuvdan keyin ularni biriktirib bo‘lmaydi.</Notice>}
         {terms && !firstPaid && <Notice tone="warning">{installment ? "Boshlang‘ich to‘lov" : "To‘lov"} hali to‘liq qayd etilmagan.</Notice>}
       </ConfirmDialog>
       <ConfirmDialog open={confirmCancel} onOpenChange={setConfirmCancel} title="Buyurtmani bekor qilasizmi?" description="To‘lov qayd etilgan buyurtmani bekor qilib bo‘lmaydi." confirmLabel="Bekor qilish" destructive busy={busy} onConfirm={() => setStatus("cancelled", "Buyurtma bekor qilindi.")} />

@@ -6,7 +6,7 @@ import { InlineError } from "@/components/admin/kit";
 import { Button } from "@/components/ui/button";
 import { staffFetch } from "@/lib/staff-client";
 
-export function LogoutButton() {
+export function LogoutButton({ to = "/login" }: { to?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function logout() {
@@ -14,7 +14,7 @@ export function LogoutButton() {
     setError("");
     try {
       await staffFetch("/api/auth/logout", "POST", {});
-      window.location.replace("/login");
+      window.location.replace(to);
     } catch {
       setError("Hisobdan chiqib bo‘lmadi. Qayta urinib ko‘ring.");
       setBusy(false);

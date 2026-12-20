@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { LogoutButton } from "@/components/logout-button";
+import { InvestorLogin } from "@/components/investor-login";
 import { PeerPortfolios } from "@/components/peer-portfolios";
 import { InvestorReport } from "@/components/admin/investor-report";
 import { CardList, CardListItem, DetailList, ErrorState, Figure, Figures, LoadingBlock, Money, MoneyCents, RefreshButton, Section, StatusBadge, TableFrame, errorText, formatStamp } from "@/components/admin/kit";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { brandName } from "@/lib/brand";
-import { saleLabels, staffFetch } from "@/lib/staff-client";
+import { saleLabels } from "@/lib/staff-client";
 import { toneFor } from "@/lib/ui/status-tone";
 
 type Summary = { received_profit_cents: string; company_share_cents: string; contributions_uzs: string; withdrawals_uzs: string; recorded_distributions_uzs: string; allocated_uzs: string; returned_uzs: string; outstanding_uzs: string; available_uzs: string; allocations: { order_id: string; amount_uzs: string; returned_uzs: string; outstanding_uzs: string; sale_status: string; created_at: string }[] };
@@ -20,11 +21,22 @@ export default function InvestorPage() {
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  // Outside the Telegram mini app the investor signs in here with phone and password.
+  const [signedOut, setSignedOut] = useState(false);
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError("");
     try {
-      setData(await staffFetch<Summary>("/api/investor/summary", "GET", undefined, signal));
+      const res = await fetch("/api/investor/summary", { credentials: "same-origin", cache: "no-store", signal });
+      if (res.status === 401 || res.status === 403) {
+        setSignedOut(true);
+        setData(null);
+        return;
+      }
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(typeof body?.error === "string" ? body.error : "Yuklab bo‘lmadi");
+      setSignedOut(false);
+      setData(body as Summary);
     } catch (e) {
       if (signal?.aborted) return;
       setError(errorText(e, "Yuklab bo‘lmadi"));
@@ -51,10 +63,12 @@ export default function InvestorPage() {
               <p className="truncate text-xs text-muted-foreground">{brandName} · faqat ko‘rish uchun</p>
             </div>
           </div>
-          <RefreshButton busy={loading} onClick={() => void load()} />
+          {!signedOut && <RefreshButton busy={loading} onClick={() => void load()} />}
         </header>
 
-        {loading && !data ? (
+        {signedOut ? (
+          <InvestorLogin onSignedIn={() => void load()} />
+        ) : loading && !data ? (
           <LoadingBlock rows={5} label="Kapital yuklanmoqda" />
         ) : !data ? (
           <>
@@ -158,7 +172,7 @@ export default function InvestorPage() {
             <PeerPortfolios />
           </div>
         )}
-        <LogoutButton />
+        {!signedOut && <LogoutButton to="/investor" />}
       </main>
     </div>
   );

@@ -25,7 +25,8 @@ test("Mini App login, logout and catalog navigation at mobile and desktop widths
     await page.getByRole("button", { name: "Telegram orqali kirish" }).click();
     await page.waitForURL("**/investor");
     await page.getByRole("button", { name: "Hisobdan chiqish" }).click();
-    await page.waitForURL("**/login");
+    // Signed out, /investor shows its own phone and password form.
+    await page.getByRole("heading", { name: "Investor kabinetiga kirish" }).waitFor();
     assert.equal((await page.request.get(origin + "/api/investor/summary")).status(), 403);
 
     for (const width of [320, 1280]) {
