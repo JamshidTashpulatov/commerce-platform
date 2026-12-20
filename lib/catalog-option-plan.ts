@@ -26,6 +26,7 @@ const same=(a:OptionSelection,b:OptionSelection)=>{const ka=Object.keys(a),kb=Ob
 export function planOptionChange(next:OptionGroup[],variants:readonly PlanVariant[],plan:OptionPlan={}){
  const off=new Set(plan.deactivate??[]);
  const planned:PlannedVariant[]=variants.map(v=>{
+  const active=v.active&&!off.has(v.id);
   let selection:OptionSelection={...v.option_values};
   for(const r of plan.renames??[]){
    if(!Object.prototype.hasOwnProperty.call(selection,r.group))continue;
@@ -41,13 +42,15 @@ export function planOptionChange(next:OptionGroup[],variants:readonly PlanVarian
    const wanted=plan.assign?.[v.id]?.[g.name];
    if(current!==undefined&&g.values.some(x=>x.label===current))carried[g.name]=current;
    else if(wanted!==undefined)carried[g.name]=wanted;
-   // A new attribute: the first value unless the administrator chose another one.
-   else if(current===undefined)carried[g.name]=g.values[0].label;
+   // A new attribute: the first value unless the administrator chose another one. Only active
+   // variants get it: a switched-off one (an old "Standart" left from before the attributes) keeps
+   // what it had, or it would take a combination a real variant already holds.
+   else if(current===undefined&&active)carried[g.name]=g.values[0].label;
+   else if(current===undefined)continue;
    else carried[g.name]=current;
   }
   selection=carried;
   const valid=validSelection(next,selection);
-  const active=v.active&&!off.has(v.id);
   // A switched-off variant that no longer fits keeps what it had.
   const kept=valid||active?selection:v.option_values;
   return {id:v.id,sku:v.sku,active,selection:kept,valid,changed:!same(kept,v.option_values),deactivated:v.active&&!active};
