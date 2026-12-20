@@ -162,6 +162,9 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
       const k = p.valid ? selectionKey(next, p.selection) : null;
       // The first variant of a combination holds the row; another one with the same combination is listed apart.
       if (k && !holders.has(k)) holders.set(k, v);
+      // A switched-off variant with no attribute values at all is the old "Standart" left from before
+      // the attributes: it is kept, but there is nothing to fix on it, so it is not listed.
+      else if (!v.active && !(draft.rows[v.id]?.active ?? false) && Object.keys(v.option_values).length === 0) continue;
       else orphans.push(v);
     }
     const lines = combos.map(selection => {
@@ -170,7 +173,7 @@ export function ProductEditor({ product, variants, categories, modelsByCategory,
       return { key: holders.get(k)?.id ?? "new:" + k, variant: holders.get(k) ?? null, selection, head: values[0], rest: values.slice(1).join(" · ") };
     });
     return { lines, orphans, tooMany: false };
-  }, [planned, next, variants]);
+  }, [planned, next, variants, draft.rows]);
   const plainLines: Line[] = !next.length ? (product ? variants.map(v => ({ key: v.id, variant: v, selection: {}, head: "", rest: combination(v) || v.sku })) : [{ key: "default", variant: null, selection: {}, head: "", rest: "Standart" }]) : [];
   const lines = next.length ? table.lines : plainLines;
   const single = !groups.length && lines.length === 1 ? lines[0] : null;

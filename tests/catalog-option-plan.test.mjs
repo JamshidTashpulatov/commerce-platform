@@ -52,3 +52,15 @@ test("missing combinations are listed in attribute order",()=>{
  assert.deepEqual(missingCombinations([],[]),[]);
  assert.throws(()=>missingCombinations([group("A",...Array.from({length:30},(_,i)=>"a"+i)),group("B",...Array.from({length:30},(_,i)=>"b"+i))],[]),/TOO_MANY/);
 });
+test("an old switched-off Standart keeps no values and never clashes with a real variant",()=>{
+ const next=[group("Rang","Blue","Midnight")];
+ const r=planOptionChange(next,[variant("blue",{Rang:"Blue"}),variant("mid",{Rang:"Midnight"}),variant("std",{},false)]);
+ assert.deepEqual(r.problems,[]);
+ const std=r.variants.find(v=>v.id==="std");
+ assert.deepEqual(std.selection,{});assert.equal(std.valid,false);assert.equal(std.changed,false);
+ // Switched on again, it needs a value of its own: a free one is fine, a taken one is a clash.
+ const free=planOptionChange([group("Rang","Blue","Midnight","Orange")],[variant("blue",{Rang:"Blue"}),variant("std",{})],{assign:{std:{Rang:"Orange"}}});
+ assert.deepEqual(free.problems,[]);
+ const taken=planOptionChange(next,[variant("blue",{Rang:"Blue"}),variant("std",{})]);
+ assert.equal(taken.problems[0].kind,"clash");
+});
