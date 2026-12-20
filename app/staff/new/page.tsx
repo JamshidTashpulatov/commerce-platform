@@ -100,6 +100,8 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
 
   const setQty = (n: number) => {
     setQuantity(n);
+    // A typed price was for the old quantity; go back to the catalogue price.
+    setTotal(null);
     orderKey.current = "";
   };
 
@@ -125,7 +127,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
       if (initialBad) return "Boshlang‘ich to‘lov tan narxidan kam bo‘lishi kerak.";
       if (!quote) return "Muddat 1 oydan 60 oygacha bo‘ladi.";
     } else {
-      if (!positive(agreed)) return "Kelishilgan summani kiriting.";
+      if (!positive(agreed)) return "Narxni 1-qadamda kiriting.";
       if (cashCostBad) return "Tan narxini to‘g‘ri kiriting yoki bo‘sh qoldiring.";
       if (!validSum(paid) || paidBad) return "Olingan summa kelishilgan summadan oshmasligi kerak.";
     }
@@ -237,6 +239,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
       validate: () => {
         if (!variant) return "Mahsulotni tanlang.";
         if (!quantityOk) return `Miqdor 1 dan ${max} gacha bo‘ladi.`;
+        if (!installment && !positive(agreed)) return "Narxni kiriting.";
       },
       content: (
         <>
@@ -274,7 +277,14 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
               )}
             </TextField>
           </div>
-          {variant && quantityOk && <SummaryList rows={[["Narxi", <Money key="p" value={productTotal} />]]} />}
+          {variant && quantityOk && (
+            <TextField
+              label="Narxi"
+              description={total !== null && total !== productTotal.toString() ? <>Katalog narxi <Money value={productTotal} />. <button type="button" className="underline underline-offset-2 hover:text-foreground" disabled={locked} onClick={() => setTotal(null)}>Qaytarish</button></> : "Kelishilgan narx boshqacha bo‘lsa, o‘zgartiring."}
+            >
+              {id => <MoneyInput id={id} name="total" value={agreed} disabled={locked} onChange={setTotal} />}
+            </TextField>
+          )}
         </>
       ),
     },
@@ -295,8 +305,8 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
           <Segmented name="type" aria-label="To‘lov turi" className="sm:max-w-xs" value={type} disabled={locked} onValueChange={v => setType(v as "cash" | "installment")} options={[{ value: "cash", label: "To‘liq to‘lov" }, { value: "installment", label: "Nasiya" }]} />
           {!installment ? (
             <FormRow>
-              <TextField label="Kelishilgan summa" description={variant && total !== null && total !== productTotal.toString() ? <>Narxi <Money value={productTotal} /></> : undefined}>
-                {id => <MoneyInput id={id} name="total" value={agreed} disabled={locked} onChange={setTotal} />}
+              <TextField label="Narxi" description="1-qadamda kelishilgan.">
+                {id => <Input id={id} value={positive(agreed) ? formatMoney(agreed) : "—"} readOnly disabled className="tabular-nums" />}
               </TextField>
               <TextField label="Tan narxi" description="Investor biriktirilsa, kerak." error={cashCostBad ? "Tan narxini to‘g‘ri kiriting." : undefined}>
                 {id => <MoneyInput id={id} name="cost" value={cost} disabled={locked} onChange={setCost} />}
