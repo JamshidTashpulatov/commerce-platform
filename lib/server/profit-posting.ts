@@ -12,9 +12,11 @@ export type ProfitStatus={state:"none"|"posted"|"pending";reason?:string};
 
 /** The caller holds the order row lock. */
 export async function syncOrderProfit(c:PoolClient,store:string,order:string):Promise<ProfitStatus>{
- const o=(await c.query(`SELECT o.sale_status,o.request_status,t.payment_type,t.cost_uzs,t.agreed_total_uzs
+ const o=(await c.query(`SELECT o.sale_status,o.request_status,o.funding_mode,t.payment_type,t.cost_uzs,t.agreed_total_uzs
   FROM orders o LEFT JOIN order_payment_terms t ON t.store_id=o.store_id AND t.order_id=o.id WHERE o.store_id=$1 AND o.id=$2`,[store,order])).rows[0];
  if(!o||o.sale_status!=="sold"||o.request_status==="cancelled"||!o.payment_type)return {state:"none"};
+ // The whole of a private order's money stays in the private cash book.
+ if(o.funding_mode==="private")return {state:"none"};
  if(!o.cost_uzs)return {state:"pending",reason:"Tan narxi kiritilmagan"};
  const cost=BigInt(o.cost_uzs),price=BigInt(o.agreed_total_uzs);
  const funding=(await c.query("SELECT investor_account_id AS id,amount_uzs FROM order_funding_allocations WHERE store_id=$1 AND order_id=$2 ORDER BY investor_account_id",[store,order])).rows;

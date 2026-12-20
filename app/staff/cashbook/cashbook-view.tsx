@@ -8,12 +8,17 @@ import { CardList, CardListItem, FoldSection, EmptyState, ErrorState, Figure, Fi
 import { ReviewList, type ReceiptReview } from "@/components/admin/reviews";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { staffFetch } from "@/lib/staff-client";
-import type { CashbookData } from "@/lib/server/finance-reports";
+import type { CashbookData, CashbookLedger } from "@/lib/server/finance-reports";
 
 const labels: Record<string, string> = { capital_contribution: "Investor kapitali kiritildi", capital_withdrawal: "Kapitaldan yechildi", profit_distribution: "Foyda taqsimoti qaydi", initial_receipt: "Boshlang‘ich to‘lov", cash_sale_receipt: "To‘liq to‘lov", manual_receipt_reversal: "To‘lov qaydi bekor qilindi", monthly_receipt: "Oylik to‘lov", monthly_receipt_reversal: "Oylik to‘lov qaydi bekor qilindi" };
 const negative = (v: string) => v.startsWith("-");
 
-export function CashbookView({ period: initialPeriod, initial }: { period: Period; initial: CashbookData | null }) {
+const headers: Record<CashbookLedger, { title: string; description: string }> = {
+  investors: { title: "Kassa", description: "Investorlar hisobidagi qayd etilgan kirim va chiqimlar. Yakuniy naqd yoki bank qoldig‘i emas." },
+  private: { title: "Xususiy kassa", description: "Saytdan kelib, xususiy hisobga olingan buyurtmalar tushumlari. Investorlar kassasiga aralashmaydi." },
+};
+
+export function CashbookView({ period: initialPeriod, initial, ledger = "investors" }: { period: Period; initial: CashbookData | null; ledger?: CashbookLedger }) {
   const [period, setPeriod] = useState<Period>(initialPeriod);
   const [data, setData] = useState<CashbookData | null>(initial);
   const [loading, setLoading] = useState(!initial);
@@ -30,12 +35,12 @@ export function CashbookView({ period: initialPeriod, initial }: { period: Perio
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    staffFetch<CashbookData>("/api/admin/cashbook?" + new URLSearchParams(period).toString(), "GET", undefined, controller.signal)
+    staffFetch<CashbookData>("/api/admin/cashbook?" + new URLSearchParams({ ...period, ledger }).toString(), "GET", undefined, controller.signal)
       .then(setData)
       .catch(e => !controller.signal.aborted && setError(errorText(e, "Hisobot yuklanmadi")))
       .finally(() => !controller.signal.aborted && setLoading(false));
     return () => controller.abort();
-  }, [period, revision]);
+  }, [period, revision, ledger]);
 
   const daily = (() => {
     const days = new Map<string, { day: string; incoming: number; outgoing: number }>();
@@ -54,7 +59,7 @@ export function CashbookView({ period: initialPeriod, initial }: { period: Perio
   const outgoing = data ? BigInt(data.outgoing_uzs) : BigInt(0);
   return (
     <>
-      <PageHeader title="Kassa" description="Qayd etilgan kirim va chiqimlar. Yakuniy naqd yoki bank qoldig‘i emas." />
+      <PageHeader title={headers[ledger].title} description={headers[ledger].description} />
       <PeriodPicker initial="month" value={period} onChange={setPeriod} busy={loading} />
 
       {loading && !data ? (

@@ -9,14 +9,14 @@ import { maskedSignInPhone } from "./sign-in-phone";
  * the role first; these functions only read.
  */
 
-export type InvestorBalance = { account_id: string; name: string; contributed: string; withdrawn: string; distributed: string; allocated: string; returned: string; outstanding: string; available: string; phone_masked: string | null; sign_in: "linked" | "pending" | "none"; by_phone: boolean };
+export type InvestorBalance = { account_id: string; name: string; contributed: string; withdrawn: string; distributed: string; allocated: string; returned: string; outstanding: string; available: string; phone_masked: string | null; sign_in: "linked" | "pending" | "none"; by_phone: boolean; has_password: boolean };
 
 export async function investorBalances(store: string): Promise<InvestorBalance[]> {
   const { rows } = await database().query(
     `SELECT m.account_id,COALESCE(p.display_name,'Investor '||left(m.account_id::text,8)) AS name,
  COALESCE(e.contributed,0)::text AS contributed,COALESCE(e.withdrawn,0)::text AS withdrawn,COALESCE(e.distributed,0)::text AS distributed,
  COALESCE(a.allocated,0)::text AS allocated,COALESCE(a.returned,0)::text AS returned,COALESCE(a.outstanding,0)::text AS outstanding,(COALESCE(e.contributed,0)-COALESCE(e.withdrawn,0)-COALESCE(a.outstanding,0))::text AS available,
- s.phone_cipher,(acc.telegram_user_id IS NOT NULL) AS telegram_linked,(s.account_id IS NOT NULL) AS by_phone
+ s.phone_cipher,(acc.telegram_user_id IS NOT NULL) AS telegram_linked,(s.account_id IS NOT NULL) AS by_phone,EXISTS(SELECT 1 FROM investor_credentials k WHERE k.store_id=m.store_id AND k.account_id=m.account_id) AS has_password
  FROM memberships m LEFT JOIN investor_profiles p ON p.store_id=m.store_id AND p.account_id=m.account_id
  JOIN accounts acc ON acc.id=m.account_id
  LEFT JOIN account_sign_in_phones s ON s.store_id=m.store_id AND s.account_id=m.account_id
@@ -110,7 +110,7 @@ export async function profitDistribution(store: string): Promise<ProfitDistribut
         ELSE 'Tarif yoki ta’sischilar belgilanmagan' END AS reason,
    (SELECT string_agg(pr.name,', ') FROM order_items i JOIN variants v ON v.store_id=i.store_id AND v.id=i.variant_id JOIN products pr ON pr.store_id=v.store_id AND pr.id=v.product_id WHERE i.store_id=o.store_id AND i.order_id=o.id) AS product
   FROM orders o JOIN order_payment_terms t ON t.store_id=o.store_id AND t.order_id=o.id
-  WHERE o.store_id=$1 AND o.sale_status='sold' AND o.request_status<>'cancelled' AND t.agreed_total_uzs>COALESCE(t.cost_uzs,0)
+  WHERE o.store_id=$1 AND o.sale_status='sold' AND o.request_status<>'cancelled' AND o.funding_mode IS DISTINCT FROM 'private' AND t.agreed_total_uzs>COALESCE(t.cost_uzs,0)
    AND NOT EXISTS(SELECT 1 FROM order_profit_terms x WHERE x.store_id=o.store_id AND x.order_id=o.id)
    AND (EXISTS(SELECT 1 FROM order_manual_receipts r WHERE r.store_id=o.store_id AND r.order_id=o.id AND r.kind='cash' AND NOT EXISTS(SELECT 1 FROM order_receipt_reversals v WHERE v.store_id=r.store_id AND v.receipt_id=r.id))
      OR EXISTS(SELECT 1 FROM installment_contracts k JOIN installment_schedule s ON s.store_id=k.store_id AND s.contract_id=k.id JOIN installment_receipts r ON r.store_id=s.store_id AND r.schedule_id=s.id
@@ -137,7 +137,9 @@ export async function profitDistribution(store: string): Promise<ProfitDistribut
   }
 }
 
+export type CashbookLedger = "investors" | "private";
 export type CashbookData = {
+  ledger: CashbookLedger;
   from: string;
   to: string;
   currency: "USD";
@@ -152,8 +154,12 @@ export type CashbookData = {
   complete: false;
 };
 
-/** Recorded money movements for a period (dates already validated by the caller). */
-export async function cashbook(store: string, from: string, to: string): Promise<CashbookData> {
+/**
+ * Recorded money movements for a period (dates already validated by the caller). "investors" is the
+ * pool the investors fund; "private" holds only the receipts of website orders kept outside it.
+ */
+export async function cashbook(store: string, from: string, to: string, ledger: CashbookLedger = "investors"): Promise<CashbookData> {
+  const view = ledger === "private" ? "private_fund_movements" : "recorded_fund_movements";
   const c = await database().connect();
   try {
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -163,22 +169,23 @@ export async function cashbook(store: string, from: string, to: string): Promise
  COALESCE(SUM(amount_uzs) FILTER(WHERE movement_date BETWEEN $2::date AND $3::date AND amount_uzs>0),0)::text AS incoming_uzs,
  COALESCE(-SUM(amount_uzs) FILTER(WHERE movement_date BETWEEN $2::date AND $3::date AND amount_uzs<0),0)::text AS outgoing_uzs,
  COALESCE(SUM(amount_uzs),0)::text AS closing_uzs
- FROM recorded_fund_movements WHERE store_id=$1 AND movement_date<=$3::date`,
+ FROM ${view} WHERE store_id=$1 AND movement_date<=$3::date`,
       values
     );
-    const groups = await c.query("SELECT kind,COUNT(*)::int AS count,SUM(amount_uzs)::text AS amount_uzs FROM recorded_fund_movements WHERE store_id=$1 AND movement_date BETWEEN $2::date AND $3::date GROUP BY kind ORDER BY kind", values);
-    const entries = await c.query("SELECT source_id,kind,amount_uzs::text,movement_date::text,recorded_at FROM recorded_fund_movements WHERE store_id=$1 AND movement_date BETWEEN $2::date AND $3::date ORDER BY movement_date DESC,recorded_at DESC,kind,source_id LIMIT 201", values);
+    const groups = await c.query(`SELECT kind,COUNT(*)::int AS count,SUM(amount_uzs)::text AS amount_uzs FROM ${view} WHERE store_id=$1 AND movement_date BETWEEN $2::date AND $3::date GROUP BY kind ORDER BY kind`, values);
+    const entries = await c.query(`SELECT source_id,kind,amount_uzs::text,movement_date::text,recorded_at FROM ${view} WHERE store_id=$1 AND movement_date BETWEEN $2::date AND $3::date ORDER BY movement_date DESC,recorded_at DESC,kind,source_id LIMIT 201`, values);
     const reviews = await c.query(
       `SELECT x.id,x.order_id,x.reason,x.opened_at,x.resolved_at,x.resolution,
  COALESCE(m.amount_uzs,r.amount_uzs)::text AS amount_uzs FROM receipt_reviews x
  LEFT JOIN order_manual_receipts m ON m.store_id=x.store_id AND m.id=x.manual_id
  LEFT JOIN installment_receipts r ON r.store_id=x.store_id AND r.id=x.monthly_id
- WHERE x.store_id=$1 AND (x.resolved_at IS NULL OR (x.resolved_at AT TIME ZONE 'Asia/Tashkent')::date BETWEEN $2 AND $3)
+ JOIN orders o ON o.store_id=x.store_id AND o.id=x.order_id
+ WHERE x.store_id=$1 AND (o.funding_mode IS NOT DISTINCT FROM 'private')=$4::boolean AND (x.resolved_at IS NULL OR (x.resolved_at AT TIME ZONE 'Asia/Tashkent')::date BETWEEN $2 AND $3)
  ORDER BY (x.resolved_at IS NULL) DESC,x.opened_at DESC`,
-      values
+      [...values, ledger === "private"]
     );
     await c.query("COMMIT");
-    return { from, to, reviews: reviews.rows, currency: "USD", ...totals.rows[0], groups: groups.rows, entries: entries.rows.slice(0, 200), truncated: entries.rows.length > 200, complete: false };
+    return { ledger, from, to, reviews: reviews.rows, currency: "USD", ...totals.rows[0], groups: groups.rows, entries: entries.rows.slice(0, 200), truncated: entries.rows.length > 200, complete: false };
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
     throw e;
