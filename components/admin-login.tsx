@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useState, type ComponentProps, type FormEvent } from "react";
 import { InlineError, SubmitButton } from "@/components/admin/kit";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Eye, EyeOff } from "lucide-react";
 
 const copy = {
   login: { title: "Administrator uchun kirish", description: "Email va parolingizni kiriting.", submit: "Kirish" },
@@ -64,13 +66,13 @@ export function AdminLogin({ activate = false, change = false }: { activate?: bo
             )}
             <Field>
               <FieldLabel htmlFor="admin-password">{activate ? "Yangi parol" : change ? "Joriy parol" : "Parol"}</FieldLabel>
-              <Input id="admin-password" name="password" type="password" minLength={activate ? 15 : 1} autoComplete={activate ? "new-password" : "current-password"} required disabled={busy} />
+              <PasswordInput id="admin-password" name="password" minLength={activate ? 15 : 1} autoComplete={activate ? "new-password" : "current-password"} required disabled={busy} />
               {activate && <FieldDescription>Kamida 15 belgi.</FieldDescription>}
             </Field>
             {change && (
               <Field>
                 <FieldLabel htmlFor="admin-new-password">Yangi parol</FieldLabel>
-                <Input id="admin-new-password" name="newPassword" type="password" minLength={15} autoComplete="new-password" required disabled={busy} />
+                <PasswordInput id="admin-new-password" name="newPassword" minLength={15} autoComplete="new-password" required disabled={busy} />
                 <FieldDescription>Kamida 15 belgi.</FieldDescription>
               </Field>
             )}
@@ -87,5 +89,28 @@ export function AdminLogin({ activate = false, change = false }: { activate?: bo
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+// A password field with a show/hide toggle. The toggle is a plain button that
+// never submits and is skipped by Tab, so the form's tab order stays email → password → submit.
+function PasswordInput(props: Omit<ComponentProps<"input">, "type">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <InputGroup>
+      <InputGroupInput {...props} type={shown ? "text" : "password"} />
+      <InputGroupAddon align="inline-end">
+        <InputGroupButton
+          size="icon-xs"
+          tabIndex={-1}
+          aria-label={shown ? "Parolni yashirish" : "Parolni ko‘rsatish"}
+          aria-pressed={shown}
+          disabled={props.disabled}
+          onClick={() => setShown(v => !v)}
+        >
+          {shown ? <EyeOff /> : <Eye />}
+        </InputGroupButton>
+      </InputGroupAddon>
+    </InputGroup>
   );
 }

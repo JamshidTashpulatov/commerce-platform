@@ -94,9 +94,8 @@ export function TelegramLogin() {
     });
   }
 
-  if (!initData) {
-    return <p className="order-last text-center text-sm text-balance text-muted-foreground">Sotuvchi yoki investor sifatida kirish uchun do‘konning Telegram botidagi mini ilovani oching.</p>;
-  }
+  // Outside the Telegram Mini App there is nothing to offer here.
+  if (!initData) return null;
   return (
     <Card>
       <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" />
