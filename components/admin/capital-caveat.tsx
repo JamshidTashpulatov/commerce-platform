@@ -1,7 +1,7 @@
 import { InfoIcon } from "lucide-react";
 import { Notice } from "./kit";
 
-const text = "Bo‘sh kapital faqat shu tizimga kiritilgan qaydlar bo‘yicha hisoblangan. Tizimgacha tuzilgan shartnomalardagi mablag‘ ayirilmagan, shuning uchun haqiqiy bo‘sh pul bundan kam bo‘lishi mumkin. Biriktirishdan oldin haqiqiy qoldiqni tekshiring.";
+const text = "Bo‘sh kapital faqat shu tizimga kiritilgan qaydlar bo‘yicha hisoblangan. Biriktirishdan oldin haqiqiy qoldiqni tekshiring.";
 
 /**
  * Free capital is computed from the records in this system only: contributions minus funding

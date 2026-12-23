@@ -102,7 +102,7 @@ export function FinanceView({ initialSummary, initialDistribution }: { initialSu
               </Link>
             </Section>
           </div>
-          <p className="text-xs text-muted-foreground">Qarzdorlikka faollashtirilmagan shartnomalar va tarixiy Excel ma’lumotlari kiritilmagan.</p>
+          <p className="text-xs text-muted-foreground">Qarzdorlikka faollashtirilmagan shartnomalar kiritilmagan.</p>
         </>
       )}
     </>
