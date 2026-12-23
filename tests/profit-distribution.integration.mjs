@@ -162,6 +162,32 @@ test("profit is distributed automatically: funds, investors by tariff, founders"
       assert.equal((await call(path+"/installments","GET",undefined,seller)).data.contract.status,"settled");
     }
 
+    // --- 5b. A dollar carried into the next month brings no profit of its own. Recomputing must not touch the totals. ---
+    {
+      const product=randomUUID();const variant=randomUUID();
+      await pool.query("INSERT INTO products(id,store_id,name,category,published) VALUES($1,$2,'Profit carry fixture','Allocation',false)",[product,storeId]);
+      await pool.query("INSERT INTO variants(id,store_id,product_id,sku,color,price_uzs,quantity) VALUES($1,$2,$3,$4,'Oq',1096,1)",[variant,storeId,product,"PROFIT-"+variant.slice(0,8)]);
+      const order=await call("/api/admin/orders","POST",{variantId:variant,quantity:1,requestKey:randomUUID()},seller);
+      const path="/api/admin/orders/"+order.data.id;
+      assert.equal((await call(path+"/payments","POST",{action:"terms",type:"installment",cost:"1000",initial:"400",months:4},seller)).status,201);
+      assert.equal((await call(path+"/payments","POST",{action:"receipt",amount:"400",method:"cash",date,key:randomUUID()},seller)).status,201);
+      const customer=await call("/api/admin/customers","POST",{action:"create",name:"Profit Carry",passport:"PROFIT02"},seller);
+      assert.equal((await call(path+"/customer","PUT",{customerId:customer.data.customer.id},seller)).status,200);
+      assert.equal((await call(path+"/installments","POST",{action:"activate",months:4,firstDate:"2027-01-31"},seller)).status,201);
+      assert.equal((await call(path+"/funding","PUT",{allocations:[{accountId:azam.id,amount:"1000"}]},admin)).status,200);
+      assert.equal((await call(path+"/sale","POST",{revision:(await call(path,"GET",undefined,seller)).data.order.revision},seller)).status,200);
+      const rows=(await call(path+"/installments","GET",undefined,seller)).data.schedule;
+      const pay=(row,amount)=>call(path+"/installments","POST",{action:"receipt",scheduleId:row.id,amount,date,method:"cash",key:randomUUID()},seller);
+      assert.equal((await pay(rows[0],"175")).status,201);
+      assert.equal((await pay(rows[1],"173")).status,201);
+      const lines=async()=>(await pool.query("SELECT COUNT(*)::int AS n FROM profit_ledger WHERE store_id=$1 AND order_id=$2",[storeId,order.data.id])).rows[0].n;
+      const before=await lines();
+      assert.equal((await ledger(order.data.id)).total,4800n);
+      assert.equal((await call(finance,"POST",{},admin)).status,200);
+      assert.equal((await ledger(order.data.id)).total,4800n);
+      assert.equal(await lines(),before);
+    }
+
     // --- 6. Every sale ends up distributed: missing pieces keep it waiting, then it posts by itself. ---
     {
       // No tariff for this investor yet.

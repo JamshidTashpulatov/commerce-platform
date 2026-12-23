@@ -89,7 +89,9 @@ export async function syncOrderProfit(c:PoolClient,store:string,order:string):Pr
  let cumulative=zero;
  for(const e of earned){
   cumulative+=BigInt(e.profit)*BigInt(100);
-  if(done.has(e.source+":"+e.id))continue;
+  // A receipt that brought no profit (a dollar or two carried into the next month) has nothing to post.
+  // Without this it would look undone for ever, and be "corrected" against the later receipts.
+  if(BigInt(e.profit)===zero||done.has(e.source+":"+e.id))continue;
   const delta:ProfitLine[]=profitDelta(distributeProfit(cumulative,terms),posted);
   for(const l of delta){
    await c.query("INSERT INTO profit_ledger(store_id,order_id,source,receipt_id,beneficiary,account_id,amount_cents) VALUES($1,$2,$3,$4,$5,$6,$7)",[store,order,e.source,e.id,l.beneficiary,l.account,l.cents.toString()]);

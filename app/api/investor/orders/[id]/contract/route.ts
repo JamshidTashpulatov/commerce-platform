@@ -34,7 +34,7 @@ export async function GET(_request:Request,{params}:Ctx){
   ?await c.query("SELECT id,name_cipher,phone_cipher,passport_cipher IS NOT NULL AS has_passport FROM customers WHERE store_id=$1 AND id=$2",[store,o.rows[0].customer_record_id]):{rows:[]};
  await c.query("INSERT INTO audit_events(store_id,actor_id,action,entity_type,entity_id) VALUES($1,$2,'investor_contract_viewed','order',$3)",[store,member.account_id,id]).catch(()=>undefined);
  await c.query("COMMIT");
- let buyer:{name:string;phone:string}|null=null;
+ let buyer:{name:string;phone:string|null}|null=null;
  if(customer.rows[0]){try{const s=customerSummary(customer.rows[0],store,customerConfig().encryption);buyer={name:s.name,phone:s.phone_masked};}catch{buyer=null;}}
  const number=o.rows[0].number as number;
  return reply({number,buyer,product:items.rows.map(itemLabel).join(", ")||"—",cost:t.rows[0]?.cost_uzs??null,initial:t.rows[0]?.initial_due_uzs??"0",rows:rows.rows,file:`tolov-jadvali-${number}`});

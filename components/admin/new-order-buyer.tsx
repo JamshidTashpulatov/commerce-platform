@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { SearchIcon, UserPlusIcon } from "lucide-react";
 import { CustomerRatingCard, RatingBadge, type RatedCustomer } from "./customer-rating";
+import { phoneLabel } from "./customer-phone";
 import { InlineError, StatusBadge, TextField, errorText } from "./kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,12 +11,12 @@ import { Spinner } from "@/components/ui/spinner";
 import { staffFetch } from "@/lib/staff-client";
 import { toneFor } from "@/lib/ui/status-tone";
 
-export type BuyerRecord = { id: string; name: string; phone_masked: string; relation?: string | null; has_passport: boolean };
+export type BuyerRecord = { id: string; name: string; phone_masked: string | null; relation?: string | null; has_passport: boolean };
 /** The buyer chosen in the new-order form. Nothing is saved until the order is created. */
 export type Buyer = { kind: "existing"; customer: BuyerRecord } | { kind: "new"; name: string; phone: string; relation: string; passport: string } | null;
 
 export const passportOk = (v: string) => /^[A-Z0-9]{6,20}$/.test(v);
-export const phoneDigits = (v: string) => v.replace(/[^0-9]/g, "").length;
+const phoneDigits = (v: string) => v.replace(/[^0-9]/g, "").length;
 const looksLikePhone = (v: string) => phoneDigits(v) >= 7 && !/[a-zа-яёўқғҳ]/i.test(v);
 const upper = (v: string) => v.toUpperCase().replace(/\s/g, "");
 
@@ -75,7 +76,7 @@ export function BuyerPicker({ value, onChange, disabled }: { value: Buyer; onCha
             </div>
             <div>
               <dt className="text-muted-foreground">Telefon</dt>
-              <dd className="font-medium tabular-nums">{c.phone_masked}</dd>
+              <dd className="font-medium tabular-nums">{phoneLabel(c.phone_masked)}</dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Pasport</dt>
@@ -105,7 +106,7 @@ export function BuyerPicker({ value, onChange, disabled }: { value: Buyer; onCha
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Ism va familiya">{id => <Input id={id} name="name" value={value.name} autoComplete="off" maxLength={120} disabled={disabled} onChange={e => set({ name: e.target.value })} />}</TextField>
-          <TextField label="Telefon">{id => <Input id={id} name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="+998 90 123 45 67" maxLength={32} value={value.phone} disabled={disabled} onChange={e => set({ phone: e.target.value })} />}</TextField>
+          <TextField label="Telefon" description="Ixtiyoriy. Keyin ham qo‘shish mumkin.">{id => <Input id={id} name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="+998 90 123 45 67" maxLength={32} value={value.phone} disabled={disabled} onChange={e => set({ phone: e.target.value })} />}</TextField>
           <TextField label="Pasport yoki ID" description="Nasiya uchun kerak." error={value.passport && !passportOk(value.passport) ? "6–20 ta harf va raqam." : undefined}>
             {id => <Input id={id} name="passport" value={value.passport} autoComplete="off" maxLength={20} disabled={disabled} onChange={e => set({ passport: upper(e.target.value) })} />}
           </TextField>
@@ -161,7 +162,7 @@ export function BuyerPicker({ value, onChange, disabled }: { value: Buyer; onCha
             <div className="min-w-40 flex-1 text-sm">
               <span className="block font-medium">{found.name}</span>
               <span className="block text-muted-foreground tabular-nums">
-                {found.phone_masked} · pasport {found.has_passport ? "bor" : "yo‘q"}
+                {phoneLabel(found.phone_masked)} · pasport {found.has_passport ? "bor" : "yo‘q"}
               </span>
             </div>
             <Button type="button" variant="secondary" onClick={() => pick(found)}>
@@ -178,7 +179,7 @@ export function BuyerPicker({ value, onChange, disabled }: { value: Buyer; onCha
                 <div className="min-w-40 flex-1 text-sm">
                   <span className="block font-medium">{c.name}</span>
                   <span className="block text-muted-foreground tabular-nums">
-                    {c.phone_masked} · pasport {c.has_passport ? "bor" : "yo‘q"}
+                    {phoneLabel(c.phone_masked)} · pasport {c.has_passport ? "bor" : "yo‘q"}
                   </span>
                 </div>
                 <RatingBadge rating={c.rating} />

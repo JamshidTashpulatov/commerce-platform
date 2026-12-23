@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { staffFetch } from "@/lib/staff-client";
 
-type Customer = { id: string; name: string; phone_masked: string; has_passport: boolean };
+type Customer = { id: string; name: string; phone_masked: string | null; has_passport: boolean };
 type Payments = {
   can_review: boolean;
   terms: { agreed_total_uzs: string; payment_type: "cash" | "installment"; initial_due_uzs: string; cost_uzs: string | null; term_months: number | null } | null;

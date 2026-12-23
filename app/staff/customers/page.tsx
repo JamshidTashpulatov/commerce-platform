@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SearchIcon } from "lucide-react";
 import { EmptyState, ErrorState, LoadingBlock, Money, Notice, PageHeader, RefreshButton, TableFrame, errorText } from "@/components/admin/kit";
 import { RatingBadge, RatingDetails, RecentMarks, type RatedCustomer } from "@/components/admin/customer-rating";
+import { AddCustomerPhone, phoneLabel } from "@/components/admin/customer-phone";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -46,7 +47,7 @@ export default function Customers() {
   const big = (v: string) => BigInt(v);
   const rows = (data?.customers ?? [])
     .filter(c => (level === "all" ? true : level === "new" ? !c.rating.level : c.rating.level?.key === level))
-    .filter(c => (c.name + " " + c.phone_masked).toLowerCase().includes(search.toLowerCase()))
+    .filter(c => (c.name + " " + (c.phone_masked ?? "")).toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => {
       if (sort === "score") return (a.rating.score ?? 101) - (b.rating.score ?? 101);
       const [x, y] = sort === "debt" ? [big(a.rating.remainingDebt), big(b.rating.remainingDebt)] : [big(a.rating.overdueAmount), big(b.rating.overdueAmount)];
@@ -94,7 +95,7 @@ export default function Customers() {
                       <RatingBadge rating={c.rating} />
                     </span>
                     <span className="flex items-baseline justify-between gap-3 text-sm">
-                      <span className="text-muted-foreground tabular-nums">{c.phone_masked}</span>
+                      <span className="text-muted-foreground tabular-nums">{phoneLabel(c.phone_masked)}</span>
                       {c.rating.overdueAmount !== "0" ? (
                         <span className="text-danger-foreground">
                           kechikkan <Money value={c.rating.overdueAmount} className="font-medium" />
@@ -128,7 +129,7 @@ export default function Customers() {
                         <button type="button" className="text-left font-medium underline-offset-4 hover:underline" onClick={() => setOpen(c)}>
                           {c.name}
                         </button>
-                        <span className="block whitespace-nowrap text-muted-foreground tabular-nums">{c.phone_masked}</span>
+                        <span className="block whitespace-nowrap text-muted-foreground tabular-nums">{phoneLabel(c.phone_masked)}</span>
                       </TableCell>
                       <TableCell className="whitespace-normal">
                         <RatingBadge rating={c.rating} />
@@ -163,9 +164,19 @@ export default function Customers() {
               <DialogHeader>
                 <DialogTitle>{open?.name}</DialogTitle>
                 <DialogDescription>
-                  {open?.phone_masked} · pasport {open?.has_passport ? "kiritilgan" : "kiritilmagan"}
+                  {phoneLabel(open?.phone_masked ?? null)} · pasport {open?.has_passport ? "kiritilgan" : "kiritilmagan"}
                 </DialogDescription>
               </DialogHeader>
+              {open && !open.phone_masked && (
+                <AddCustomerPhone
+                  key={open.id}
+                  customerId={open.id}
+                  onSaved={phone_masked => {
+                    setOpen({ ...open, phone_masked });
+                    void load();
+                  }}
+                />
+              )}
               {open && <RatingDetails rating={open.rating} />}
             </DialogContent>
           </Dialog>

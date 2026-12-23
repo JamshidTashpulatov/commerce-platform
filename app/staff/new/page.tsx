@@ -9,7 +9,8 @@ import { BackLink, EmptyState, ErrorState, LoadingBlock, Money, MoneyInput, Noti
 import { Choice, Segmented } from "@/components/admin/choice";
 import { FormRow } from "@/components/admin/form-layout";
 import { InvestorAllocator, type AllocatorInvestor } from "@/components/admin/investor-allocator";
-import { BuyerPicker, passportOk, phoneDigits, type Buyer, type BuyerRecord } from "@/components/admin/new-order-buyer";
+import { phoneAllowed, phoneEmpty, phoneLabel } from "@/components/admin/customer-phone";
+import { BuyerPicker, passportOk, type Buyer, type BuyerRecord } from "@/components/admin/new-order-buyer";
 import { ScheduleExport } from "@/components/admin/schedule-export";
 import { loadContract } from "@/components/admin/contract";
 import { Stepper, type StepDef } from "@/components/admin/stepper";
@@ -96,7 +97,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
   const initialBad = installment && positive(cost) && validSum(initial) && BigInt(initial) >= BigInt(cost);
   const cashCostBad = !installment && cost !== "" && !positive(cost);
   const paidBad = !installment && validSum(paid) && validSum(agreed) && BigInt(paid) > BigInt(agreed);
-  const buyerName = buyer?.kind === "existing" ? `${buyer.customer.name}, ${buyer.customer.phone_masked}` : buyer?.kind === "new" ? `${buyer.name.trim()}, ${buyer.phone}` : "";
+  const buyerName = buyer?.kind === "existing" ? `${buyer.customer.name}, ${phoneLabel(buyer.customer.phone_masked)}` : buyer?.kind === "new" ? `${buyer.name.trim()}, ${phoneEmpty(buyer.phone) ? phoneLabel(null) : buyer.phone}` : "";
   const buyerHasPassport = buyer?.kind === "existing" ? buyer.customer.has_passport : buyer?.kind === "new" ? !!buyer.passport : false;
 
   // Investors cover the cost exactly; none chosen is allowed and leaves them for later.
@@ -117,8 +118,9 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
   async function checkBuyer() {
     if (buyer?.kind !== "new") return;
     if (buyer.name.trim().length < 2) return "Mijozning ismini kiriting.";
-    if (phoneDigits(buyer.phone) < 9) return "Mijozning telefon raqamini to‘liq kiriting.";
+    if (!phoneAllowed(buyer.phone)) return "Mijozning telefon raqamini to‘liq kiriting yoki bo‘sh qoldiring.";
     if (buyer.passport && !passportOk(buyer.passport)) return "Pasport yoki ID raqami 6–20 ta harf va raqamdan iborat bo‘ladi.";
+    if (phoneEmpty(buyer.phone)) return;
     // A number that already has a buyer: pick that record instead of failing at the very end.
     const d = await staffFetch<{ customer: BuyerRecord | null }>("/api/admin/customers", "POST", { action: "find", phone: buyer.phone });
     if (d.customer) {
@@ -167,7 +169,7 @@ function NewOrder({ variants, setup }: { variants: StaffVariant[]; setup: Setup 
     if (buyer && !done.linked)
       await step("mijoz", async () => {
         if (buyer.kind === "new" && !done.customer) {
-          const d = await staffFetch<{ customer: BuyerRecord }>("/api/admin/customers", "POST", { action: "create", name: buyer.name.trim(), phone: buyer.phone, relation: buyer.relation.trim(), passport: buyer.passport });
+          const d = await staffFetch<{ customer: BuyerRecord }>("/api/admin/customers", "POST", { action: "create", name: buyer.name.trim(), phone: phoneEmpty(buyer.phone) ? "" : buyer.phone, relation: buyer.relation.trim(), passport: buyer.passport });
           done.customer = d.customer.id;
         }
         await staffFetch(endpoint + "/customer", "PUT", { customerId: buyer.kind === "existing" ? buyer.customer.id : done.customer });
