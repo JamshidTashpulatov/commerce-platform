@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SearchIcon, UserPlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { CustomerRatingCard, RatingBadge, type RatedCustomer } from "./customer-rating";
+import { AddCustomerPhone, phoneAllowed, phoneEmpty, phoneLabel } from "./customer-phone";
 import { ErrorState, InlineError, LoadingBlock, Notice, Section, StatusBadge, SubmitButton, TextField, errorText } from "./kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { staffFetch } from "@/lib/staff-client";
 import { toneFor } from "@/lib/ui/status-tone";
 
-type Customer = { id: string; name: string; phone_masked: string; has_passport: boolean };
+type Customer = { id: string; name: string; phone_masked: string | null; has_passport: boolean };
 const passportOk = (v: string) => /^[A-Z0-9]{6,20}$/.test(v);
 const looksLikePhone = (v: string) => v.replace(/[^0-9]/g, "").length >= 7 && !/[a-zа-яёўқғҳ]/i.test(v);
 export const customersOffText = "Mijozlar moduli o‘chirilgan. Uni administrator serverda yoqishi kerak.";
@@ -24,7 +25,7 @@ function CustomerCard({ customer }: { customer: Customer }) {
       </div>
       <div>
         <dt className="text-muted-foreground">Telefon</dt>
-        <dd className="font-medium tabular-nums">{customer.phone_masked}</dd>
+        <dd className="font-medium tabular-nums">{phoneLabel(customer.phone_masked)}</dd>
       </div>
       <div>
         <dt className="text-muted-foreground">Pasport</dt>
@@ -124,7 +125,7 @@ export function OrderCustomer({ endpoint, cancelled, onLinked, plain, websiteCon
   // Creating a buyer links them to the order in the same step.
   const create = () =>
     run(async () => {
-      const d = await staffFetch<{ customer: Customer }>("/api/admin/customers", "POST", { action: "create", phone, name, passport });
+      const d = await staffFetch<{ customer: Customer }>("/api/admin/customers", "POST", { action: "create", phone: phoneEmpty(phone) ? "" : phone, name, passport });
       all.current = null;
       await staffFetch(url, "PUT", { customerId: d.customer.id });
       toast.success("Xaridor yaratildi va buyurtmaga biriktirildi.");
@@ -164,6 +165,15 @@ export function OrderCustomer({ endpoint, cancelled, onLinked, plain, websiteCon
       ) : linked ? (
         <>
           <CustomerCard customer={linked} />
+          {!linked.phone_masked && (
+            <AddCustomerPhone
+              customerId={linked.id}
+              onSaved={() => {
+                void load();
+                onLinked();
+              }}
+            />
+          )}
           {!linked.has_passport && (
             <form
               className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-end"
@@ -254,7 +264,7 @@ export function OrderCustomer({ endpoint, cancelled, onLinked, plain, websiteCon
                     <div className="min-w-40 flex-1 text-sm">
                       <span className="block font-medium">{c.name}</span>
                       <span className="block text-muted-foreground tabular-nums">
-                        {c.phone_masked} · pasport {c.has_passport ? "bor" : "yo‘q"}
+                        {phoneLabel(c.phone_masked)} · pasport {c.has_passport ? "bor" : "yo‘q"}
                       </span>
                     </div>
                     <RatingBadge rating={c.rating} />
@@ -278,12 +288,12 @@ export function OrderCustomer({ endpoint, cancelled, onLinked, plain, websiteCon
               <h3 className="text-sm font-medium">Yangi xaridor</h3>
               <div className="grid gap-4 sm:grid-cols-3">
                 <TextField label="Ism va familiya">{id => <Input id={id} name="name" value={name} autoComplete="off" maxLength={120} required disabled={busy} onChange={e => setName(e.target.value)} />}</TextField>
-                <TextField label="Telefon">{id => <Input id={id} name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="+998 90 123 45 67" maxLength={32} required value={phone} disabled={busy} onChange={e => setPhone(e.target.value)} />}</TextField>
+                <TextField label="Telefon" description="Ixtiyoriy. Keyin ham qo‘shish mumkin.">{id => <Input id={id} name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="+998 90 123 45 67" maxLength={32} value={phone} disabled={busy} onChange={e => setPhone(e.target.value)} />}</TextField>
                 <TextField label="Pasport yoki ID raqami" description={passportHint}>
                   {id => <Input id={id} name="passport" value={passport} autoComplete="off" maxLength={20} required={passportRequired} disabled={busy} onChange={e => setPassport(e.target.value.toUpperCase().replace(/\s/g, ""))} />}
                 </TextField>
               </div>
-              <SubmitButton busy={busy} disabled={name.trim().length < 2 || phone.replace(/[^0-9]/g, "").length < 9 || (passportRequired ? !passportOk(passport) : !!passport && !passportOk(passport))} className="self-start">
+              <SubmitButton busy={busy} disabled={name.trim().length < 2 || !phoneAllowed(phone) || (passportRequired ? !passportOk(passport) : !!passport && !passportOk(passport))} className="self-start">
                 Yaratish va biriktirish
               </SubmitButton>
             </form>

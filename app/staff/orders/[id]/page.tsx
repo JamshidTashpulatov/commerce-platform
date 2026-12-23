@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { ActionDialog, BackLink, ConfirmDialog, ErrorState, InlineError, LoadingBlock, Money, Figure, Figures, Notice, StatusBadge, TableFrame, errorText, formatDay, formatStamp, isAdminRole, useStaffRole } from "@/components/admin/kit";
 import { Block, InvestorsBlock, PaymentsBlock } from "@/components/admin/order-blocks";
 import { OrderCapitalReturns } from "@/components/admin/order-capital-returns";
+import { phoneLabel } from "@/components/admin/customer-phone";
 import { CustomerRatingCard } from "@/components/admin/customer-rating";
 import { OrderCustomer, customersOffText } from "@/components/admin/order-customer";
 import { OrderFunding } from "@/components/admin/order-funding";
@@ -189,15 +190,14 @@ export default function StaffOrderDetails() {
               </StatusBadge>
             </div>
             <p className="text-sm text-pretty text-muted-foreground">
-              {first && [first.storage_label, first.color, first.quantity > 1 ? first.quantity + " dona" : null].filter(Boolean).join(" · ")}
-              {first && " · "}
+              {first && [first.storage_label, first.color, first.quantity > 1 ? first.quantity + " dona" : null].filter(Boolean).map(part => part + " · ")}
               <span className="tabular-nums">№{o.number}</span> · {formatStamp(o.created_at)} · {sourceLabels[o.source]}
               {website ? " · " + website.reference : ""}
             </p>
             <p className="text-sm">
               {linked ? (
                 <span className="font-medium">
-                  {linked.name} <span className="font-normal text-muted-foreground tabular-nums">{linked.phone_masked}</span>
+                  {linked.name} <span className="font-normal text-muted-foreground tabular-nums">{phoneLabel(linked.phone_masked)}</span>
                 </span>
               ) : website ? (
                 <span className="font-medium">
@@ -400,7 +400,7 @@ export default function StaffOrderDetails() {
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Telefon</dt>
-                  <dd className="font-medium tabular-nums">{linked.phone_masked}</dd>
+                  <dd className="font-medium tabular-nums">{phoneLabel(linked.phone_masked)}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Pasport</dt>

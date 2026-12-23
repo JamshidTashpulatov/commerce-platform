@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { toneFor } from "@/lib/ui/status-tone";
 
-export type RatedCustomer = { id: string; name: string; phone_masked: string; has_passport: boolean; rating: CustomerRating };
+export type RatedCustomer = { id: string; name: string; phone_masked: string | null; has_passport: boolean; rating: CustomerRating };
 // One colour per level, always next to the letter and the name, so it reads without colour too.
 export const isRisky = (rating: CustomerRating) => rating.level?.key === "C" || rating.level?.key === "D";
 
